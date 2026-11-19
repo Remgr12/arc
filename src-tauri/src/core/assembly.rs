@@ -1,7 +1,3 @@
-//! Assembly system for 3D modeling.
-//!
-//! Contains component-based assembly structures, transform hierarchies,
-//! component references, and assembly-level operations.
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,10 +6,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::{EntityId, Transform};
 
-/// Returns the current wall-clock time in milliseconds since the Unix epoch.
-///
-/// Uses `chrono` only when the optional `chrono` cargo feature is enabled; the
-/// default stub build reports `0` so the kernel stays dependency-free.
 #[allow(unexpected_cfgs)]
 fn get_current_timestamp() -> u64 {
     #[cfg(feature = "chrono")]
@@ -26,10 +18,6 @@ fn get_current_timestamp() -> u64 {
     }
 }
 
-/// Converts `[x, y, z, w]` rotation storage into a normalized nalgebra quaternion.
-///
-/// Degenerate input (all-zero, NaN or infinite components) degrades to the
-/// identity rotation instead of propagating NaNs or panicking.
 fn quat_from_xyzw(rotation: [f64; 4]) -> nalgebra::UnitQuaternion<f64> {
     let n2 = rotation[0] * rotation[0]
         + rotation[1] * rotation[1]
@@ -46,15 +34,6 @@ fn quat_from_xyzw(rotation: [f64; 4]) -> nalgebra::UnitQuaternion<f64> {
     ))
 }
 
-/// Composes a parent world transform with a child local transform (TRS composition).
-///
-/// Equivalent to the matrix product `parent_world * local`, where every
-/// transform is `T(position) * R(rotation) * S(scale)`:
-///
-/// - rotation composes as the quaternion product `parent_rot * local_rot`
-///   (never componentwise addition);
-/// - scale composes componentwise, `parent_scale .* local_scale`;
-/// - position is `parent_pos + parent_rot * (parent_scale .* local_pos)`.
 pub fn compose_transform(parent: &Transform, local: &Transform) -> Transform {
     let parent_rot = quat_from_xyzw(parent.rotation);
     let local_rot = quat_from_xyzw(local.rotation);
@@ -81,34 +60,20 @@ pub fn compose_transform(parent: &Transform, local: &Transform) -> Transform {
     }
 }
 
-/// Component structure for assemblies.
-///
-/// A component is either backed by a document entity (`entity_id`) or by an
-/// external reference (`external_ref`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AssemblyComponent {
-    /// Unique id of this component within the assembly.
     pub id: EntityId,
-    /// Backing document entity, if the component is not an external reference.
     pub entity_id: Option<EntityId>,
-    /// External file/reference path, if the component is a reference.
     pub external_ref: Option<String>,
-    /// Display name.
     pub name: String,
-    /// Local placement of the component.
     pub transform: Transform,
-    /// Whether the component is shown.
     pub visible: bool,
-    /// Whether the component is locked against edits.
     pub locked: bool,
-    /// Per-channel overrides applied on top of `transform`.
     pub transform_overrides: TransformOverrides,
-    /// True when the component represents an external reference.
     pub is_reference: bool,
 }
 
 impl AssemblyComponent {
-    /// Creates a component bound to a document entity.
     pub fn new_entity_component(id: EntityId, entity_id: EntityId, name: String) -> Self {
         Self {
             id,
@@ -123,7 +88,6 @@ impl AssemblyComponent {
         }
     }
 
-    /// Creates a component that references external content.
     pub fn new_reference_component(id: EntityId, external_ref: String, name: String) -> Self {
         Self {
             id,
@@ -138,29 +102,18 @@ impl AssemblyComponent {
         }
     }
 
-    /// Applies this component's overrides on top of a base transform.
     pub fn get_effective_transform(&self, base_transform: &Transform) -> Transform {
         self.transform_overrides.apply(base_transform)
     }
 }
 
-/// Transform override configuration for components.
-///
-/// Each channel (`position`, `rotation`, `scale`) can independently override
-/// the base transform it is applied to.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TransformOverrides {
-    /// Whether the position channel overrides the base value.
     pub position_override: bool,
-    /// Whether the rotation channel overrides the base value.
     pub rotation_override: bool,
-    /// Whether the scale channel overrides the base value.
     pub scale_override: bool,
-    /// Override value for the position channel.
     pub position: [f64; 3],
-    /// Override value for the rotation channel.
     pub rotation: [f64; 4],
-    /// Override value for the scale channel.
     pub scale: [f64; 3],
 }
 
@@ -178,12 +131,10 @@ impl Default for TransformOverrides {
 }
 
 impl TransformOverrides {
-    /// True when at least one channel is overridden.
     pub fn has_overrides(&self) -> bool {
         self.position_override || self.rotation_override || self.scale_override
     }
 
-    /// Returns `base_transform` with every enabled channel replaced.
     pub fn apply(&self, base_transform: &Transform) -> Transform {
         Transform {
             position: if self.position_override {
@@ -205,39 +156,24 @@ impl TransformOverrides {
     }
 }
 
-/// Component hierarchy override for layers.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AssemblyLayerOverride {
-    /// Component whose layer visibility/lock is overridden.
     pub component_id: EntityId,
-    /// Layer the override applies to.
     pub layer_id: EntityId,
-    /// Overridden visibility flag.
     pub visible: bool,
-    /// Overridden lock flag.
     pub locked: bool,
 }
 
-/// Transform hierarchy node for a component.
-///
-/// Hierarchy links live here (`parent_id`); the parent chain is walked to
-/// compute `global_transform` from `local_transform`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ComponentTransform {
-    /// Component this transform node belongs to.
     pub id: EntityId,
-    /// Parent component, if any. `None` marks a hierarchy root.
     pub parent_id: Option<EntityId>,
-    /// Placement relative to the parent.
     pub local_transform: Transform,
-    /// Cached world placement, refreshed by [`Assembly::update_transforms`].
     pub global_transform: Transform,
-    /// Legacy flag for absolute (world-space) placement.
     pub is_absolute: bool,
 }
 
 impl ComponentTransform {
-    /// Creates a hierarchy node with identity transforms.
     pub fn new(id: EntityId, parent_id: Option<EntityId>) -> Self {
         Self {
             id,
@@ -248,8 +184,6 @@ impl ComponentTransform {
         }
     }
 
-    /// Recomputes `global_transform` from the parent world transform
-    /// (or copies `local_transform` when the node is a root).
     pub fn update_global(&mut self, parent_global: Option<&Transform>) {
         match parent_global {
             Some(parent) => {
@@ -261,43 +195,28 @@ impl ComponentTransform {
         }
     }
 
-    /// TRS-composes the parent world transform with this node's local transform.
     fn compute_global_transform(&self, parent_global: &Transform) -> Transform {
         compose_transform(parent_global, &self.local_transform)
     }
 }
 
-/// Component reference record (entity IDs, external references).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ComponentReference {
-    /// Component the reference belongs to.
     pub component_id: EntityId,
-    /// Backing document entity, if any.
     pub entity_id: Option<EntityId>,
-    /// External reference path, if any.
     pub external_path: Option<String>,
-    /// Creation timestamp (milliseconds, `0` without the `chrono` feature).
     pub created_at: u64,
-    /// Last modification timestamp (milliseconds, `0` without `chrono`).
     pub modified_at: u64,
 }
 
-/// Assembly metadata.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AssemblyMetadata {
-    /// Display name.
     pub name: String,
-    /// Optional human-readable description.
     pub description: Option<String>,
-    /// Whether the assembly is shown.
     pub visible: bool,
-    /// Whether the assembly is locked against edits.
     pub locked: bool,
-    /// Creation timestamp (milliseconds, `0` without the `chrono` feature).
     pub created_at: u64,
-    /// Last modification timestamp (milliseconds, `0` without `chrono`).
     pub modified_at: u64,
-    /// User-visible revision counter.
     pub version: u32,
 }
 
@@ -321,33 +240,18 @@ impl Default for AssemblyMetadata {
     }
 }
 
-/// Main assembly structure containing components, hierarchy, and metadata.
-///
-/// Component identities live in [`Assembly::components`]; the parent/child
-/// hierarchy and cached transforms live in
-/// [`Assembly::component_transforms`]. A component may exist without a
-/// hierarchy node (then it behaves as a standalone root whose world
-/// transform is its own `transform` field).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Assembly {
-    /// Unique id of the assembly itself.
     pub id: EntityId,
-    /// Display metadata.
     pub metadata: AssemblyMetadata,
-    /// All components by id.
     pub components: BTreeMap<EntityId, AssemblyComponent>,
-    /// Hierarchy nodes and cached transforms by component id.
     pub component_transforms: BTreeMap<EntityId, ComponentTransform>,
-    /// External/component reference records.
     pub component_references: Vec<ComponentReference>,
-    /// Per-component layer visibility/lock overrides.
     pub layer_overrides: BTreeMap<EntityId, AssemblyLayerOverride>,
-    /// True when the assembly is a top-level (root) assembly.
     pub is_root: bool,
 }
 
 impl Assembly {
-    /// Creates an empty assembly with the given id and name.
     pub fn new(id: EntityId, name: String) -> Self {
         let now = get_current_timestamp();
 
@@ -367,7 +271,6 @@ impl Assembly {
         }
     }
 
-    /// Inserts a component, rejecting duplicate component ids.
     pub fn add_component(&mut self, component: AssemblyComponent) -> Result<(), String> {
         if self.components.contains_key(&component.id) {
             return Err("Component with this ID already exists".to_string());
@@ -377,7 +280,6 @@ impl Assembly {
         Ok(())
     }
 
-    /// Wraps a document entity in a new component and returns its component id.
     pub fn add_entity_component(
         &mut self,
         entity_id: EntityId,
@@ -389,7 +291,6 @@ impl Assembly {
         Ok(component_id)
     }
 
-    /// Adds a component referencing external content and returns its component id.
     pub fn add_reference_component(
         &mut self,
         external_ref: String,
@@ -402,7 +303,6 @@ impl Assembly {
         Ok(component_id)
     }
 
-    /// Replaces a component's local placement transform.
     pub fn set_component_transform(
         &mut self,
         component_id: EntityId,
@@ -417,7 +317,6 @@ impl Assembly {
         }
     }
 
-    /// Replaces a component's transform override configuration.
     pub fn set_component_overrides(
         &mut self,
         component_id: EntityId,
@@ -432,7 +331,6 @@ impl Assembly {
         }
     }
 
-    /// Removes a component together with its hierarchy node and layer overrides.
     pub fn remove_component(&mut self, component_id: EntityId) -> Result<(), String> {
         if self.components.remove(&component_id).is_some() {
             self.component_transforms.remove(&component_id);
@@ -444,10 +342,6 @@ impl Assembly {
         }
     }
 
-    /// Explodes the assembly: every component's world transform is offset by
-    /// `offset`, the hierarchy is flattened (all components become roots) and
-    /// the resulting world placements are returned as `(component_id, transform)`
-    /// pairs in ascending component-id order.
     pub fn explode(&mut self, offset: [f64; 3]) -> Vec<(EntityId, Transform)> {
         let component_ids: Vec<EntityId> = self.components.keys().copied().collect();
         let mut current_worlds: Vec<(EntityId, Transform)> =
@@ -483,10 +377,6 @@ impl Assembly {
         moved
     }
 
-    /// Refreshes every cached `global_transform` from the local transforms.
-    ///
-    /// Nodes are evaluated roots-first (preorder), so a parent's freshly
-    /// computed world transform is always used for its children.
     pub fn update_transforms(&mut self) {
         let order = self.transform_node_preorder();
         let mut globals: BTreeMap<EntityId, Transform> = BTreeMap::new();
@@ -513,13 +403,10 @@ impl Assembly {
         self.metadata.modified_at = get_current_timestamp();
     }
 
-    /// Number of components in the assembly.
     pub fn component_count(&self) -> usize {
         self.components.len()
     }
 
-    /// Direct children of `component_id` in the transform hierarchy,
-    /// in ascending component-id order. Unknown ids yield an empty vector.
     pub fn children_of(&self, component_id: EntityId) -> Vec<EntityId> {
         self.component_transforms
             .values()
@@ -528,13 +415,6 @@ impl Assembly {
             .collect()
     }
 
-    /// Reparents `child` under `new_parent`.
-    ///
-    /// Accepts a plain `EntityId`, `Some(id)` or `None` (detaches the child,
-    /// making it a root). Rejects unknown components, self-parenting and any
-    /// reparenting that would create a cycle (including corrupt pre-existing
-    /// cycles encountered while walking ancestors). A missing hierarchy node
-    /// is created lazily with an identity local transform.
     pub fn set_parent(
         &mut self,
         child: EntityId,
@@ -572,11 +452,6 @@ impl Assembly {
         Ok(())
     }
 
-    /// Recomputes the world transform of `component_id` by walking and
-    /// composing the whole parent chain.
-    ///
-    /// Missing hierarchy nodes contribute their component's `transform` field
-    /// (or identity). Fails for unknown ids and for corrupt hierarchy cycles.
     pub fn world_transform(&self, component_id: EntityId) -> Result<Transform, String> {
         if !self.components.contains_key(&component_id)
             && !self.component_transforms.contains_key(&component_id)
@@ -601,7 +476,6 @@ impl Assembly {
         Ok(world)
     }
 
-    /// Renames a component.
     pub fn rename_component(&mut self, component_id: EntityId, name: String) -> Result<(), String> {
         match self.components.get_mut(&component_id) {
             Some(component) => {
@@ -613,8 +487,6 @@ impl Assembly {
         }
     }
 
-    /// Duplicates a component (and its hierarchy node, keeping the same
-    /// parent) under a fresh id named `"<name> (copy)"`.
     pub fn duplicate_component(&mut self, component_id: EntityId) -> Result<EntityId, String> {
         let mut copy = self
             .components
@@ -634,12 +506,6 @@ impl Assembly {
         Ok(new_id)
     }
 
-    /// Walks the assembly depth-first, roots first.
-    ///
-    /// Hierarchy nodes are visited preorder with children in ascending
-    /// component-id order (a node whose parent is missing counts as a root);
-    /// components without a hierarchy node are appended afterwards, also in
-    /// ascending id order. Corrupt cycles cannot make the walk diverge.
     pub fn walk_preorder(&self) -> Vec<EntityId> {
         let mut order = self.transform_node_preorder();
         for id in self.components.keys() {
@@ -650,7 +516,6 @@ impl Assembly {
         order
     }
 
-    /// Shows or hides a component.
     pub fn set_component_visibility(
         &mut self,
         component_id: EntityId,
@@ -665,7 +530,6 @@ impl Assembly {
         }
     }
 
-    /// Locks or unlocks a component.
     pub fn set_component_lock(
         &mut self,
         component_id: EntityId,
@@ -680,26 +544,20 @@ impl Assembly {
         }
     }
 
-    /// All visible components, in ascending id order.
     pub fn get_visible_components(&self) -> Vec<&AssemblyComponent> {
         self.components.values().filter(|c| c.visible).collect()
     }
 
-    /// All locked components, in ascending id order.
     pub fn get_locked_components(&self) -> Vec<&AssemblyComponent> {
         self.components.values().filter(|c| c.locked).collect()
     }
 
-    /// Parent of `id` according to the transform hierarchy, if any.
     fn hierarchy_parent_of(&self, id: EntityId) -> Option<EntityId> {
         self.component_transforms
             .get(&id)
             .and_then(|node| node.parent_id)
     }
 
-    /// Local placement contribution of `id`: its hierarchy node's
-    /// `local_transform`, falling back to the component's `transform` field,
-    /// falling back to identity.
     fn effective_local_transform(&self, id: EntityId) -> Transform {
         if let Some(node) = self.component_transforms.get(&id) {
             node.local_transform
@@ -710,9 +568,6 @@ impl Assembly {
         }
     }
 
-    /// Preorder over the transform hierarchy only: roots first, then children
-    /// in ascending id order. Unreachable nodes (corrupt cycles) are appended
-    /// sorted so the walk always covers every node exactly once.
     fn transform_node_preorder(&self) -> Vec<EntityId> {
         let mut parents: BTreeMap<EntityId, Option<EntityId>> = BTreeMap::new();
         for (id, node) in &self.component_transforms {
@@ -767,7 +622,6 @@ mod tests {
 
     const TOL: f64 = 1e-9;
 
-    /// Deterministic entity id (uuid 00000000-0000-0000-0000-00000000000NN).
     fn fid(n: u64) -> EntityId {
         EntityId::parse(&format!("00000000-0000-0000-0000-{n:012}")).expect("valid test id")
     }

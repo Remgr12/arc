@@ -1,39 +1,22 @@
-//! Parametric constraint system.
-//!
-//! Constraints relate scalar parameters of entities (dimensions, positions,
-//! angles) through expressions. The solver propagates values between linked
-//! parameters and reports violations that cannot be resolved by simple
-//! propagation.
-
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::core::entity::Geometry;
 
-/// Kind of relationship enforced between the two sides of a constraint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ConstraintType {
-    /// Both sides must evaluate to the same value.
     Equal,
-    /// Entities must be parallel (same orientation axis).
     Parallel,
-    /// Entities must be perpendicular.
     Perpendicular,
-    /// Distance between the two entities must equal the right-hand value.
     Distance,
-    /// Distance must be less than or equal to the right-hand value.
     LessThanOrEqual,
-    /// Distance must be greater than or equal to the right-hand value.
     GreaterThanOrEqual,
-    /// Angle between entities must equal the right-hand value (degrees).
     Angle,
-    /// Entities must share a coordinate axis (aligned).
     Align,
 }
 
-/// A single scalar parameter of an entity's geometry or transform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GeometryParameter {
@@ -83,7 +66,6 @@ pub enum GeometryParameter {
 }
 
 impl GeometryParameter {
-    /// Human-readable name used in solver diagnostics.
     pub fn label(&self) -> &'static str {
         match self {
             GeometryParameter::BoxWidth => "box width",
@@ -132,8 +114,6 @@ impl GeometryParameter {
         }
     }
 
-    /// Extract the current value of this parameter from geometry, if it
-    /// applies to the given variant.
     pub fn value_of(geometry: &Geometry) -> impl Iterator<Item = (GeometryParameter, f64)> {
         let pairs: Vec<(GeometryParameter, f64)> = match geometry {
             Geometry::Box {
@@ -222,8 +202,6 @@ impl GeometryParameter {
     }
 }
 
-/// One side of a constraint: either a parameter of some entity or a
-/// constant value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ConstraintExpression {
@@ -235,7 +213,6 @@ pub enum ConstraintExpression {
 }
 
 impl ConstraintExpression {
-    /// Evaluate against the cached parameter values.
     fn evaluate(&self, values: &ValueCache) -> Option<f64> {
         match self {
             ConstraintExpression::Constant(v) => Some(*v),
@@ -254,7 +231,6 @@ impl ConstraintExpression {
     }
 }
 
-/// A single declared relationship between two expressions.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Constraint {
     pub id: u64,
@@ -281,7 +257,6 @@ impl Constraint {
         }
     }
 
-    /// Constraint summary used in diagnostics and the UI.
     #[allow(dead_code)]
     pub fn describe(&self) -> String {
         let rhs = self
@@ -307,10 +282,8 @@ impl ConstraintExpression {
     }
 }
 
-/// Cached parameter values keyed by (entity, parameter).
 type ValueCache = HashMap<(u64, GeometryParameter), f64>;
 
-/// Solvable set of constraints with a per-entity dirty tracker.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ConstraintSystem {
     constraints: Vec<Constraint>,
@@ -325,7 +298,6 @@ impl ConstraintSystem {
         Self::default()
     }
 
-    /// Register a constraint; returns its runtime id (always > 0).
     pub fn add_constraint(&mut self, constraint: Constraint) -> u64 {
         self.next_id += 1;
         let id = self.next_id;
@@ -351,7 +323,6 @@ impl ConstraintSystem {
         !self.dirty.is_empty()
     }
 
-    /// Absorb an entity's current parameter values and mark it dirty.
     pub fn update_entity(&mut self, entity_id: u64, entity: &crate::core::Entity) {
         for (parameter, value) in GeometryParameter::value_of(&entity.kind) {
             self.values.insert((entity_id, parameter), value);
@@ -382,11 +353,7 @@ impl ConstraintSystem {
         self.dirty.contains(&entity_id)
     }
 
-    /// Run the solver: propagate equalities and validate every constraint.
-    /// Returns an error naming the first unresolvable violation.
     pub fn solve(&mut self) -> Result<(), String> {
-        // Equality propagation: values flow from the left side to the right
-        // side for a bounded number of passes (handles simple chains).
         for _ in 0..8 {
             let mut changed = false;
             for constraint in &self.constraints {
@@ -417,7 +384,6 @@ impl ConstraintSystem {
             }
         }
 
-        // Validate everything that could not be propagated.
         for constraint in &self.constraints {
             let Some(rhs) = constraint.rhs.as_ref() else {
                 continue;
@@ -426,7 +392,6 @@ impl ConstraintSystem {
                 constraint.lhs.evaluate(&self.values),
                 rhs.evaluate(&self.values),
             ) else {
-                // Missing values are allowed (entities not yet registered).
                 continue;
             };
             let violated = match constraint.kind {
@@ -434,8 +399,6 @@ impl ConstraintSystem {
                 ConstraintType::Distance => (l - r).abs() > constraint.tolerance,
                 ConstraintType::LessThanOrEqual => l > r + constraint.tolerance,
                 ConstraintType::GreaterThanOrEqual => l < r - constraint.tolerance,
-                // Orientation-style constraints are validated downstream where
-                // entity orientations are known; treated as satisfied here.
                 ConstraintType::Parallel
                 | ConstraintType::Perpendicular
                 | ConstraintType::Angle
@@ -453,7 +416,6 @@ impl ConstraintSystem {
         Ok(())
     }
 
-    /// Number of constraints that reference parameters with no cached value.
     #[allow(dead_code)]
     pub fn pending_count(&self) -> usize {
         self.constraints

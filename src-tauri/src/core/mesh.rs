@@ -1,14 +1,10 @@
-//! Mesh data and tessellation utilities.
-
 use crate::core::Transform;
 
-/// Triangulated mesh + wireframe line segments, both in local space.
-/// Triangles are non-indexed (positions in groups of three vertices).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MeshBuffer {
     pub positions: Vec<f32>,
     pub normals: Vec<f32>,
-    pub tri_face_ids: Vec<u32>, // One per triangle, parallel to positions
+    pub tri_face_ids: Vec<u32>,
     pub lines: Vec<f32>,
 }
 
@@ -18,7 +14,6 @@ impl MeshBuffer {
     }
 }
 
-/// Incremental mesh builder.
 #[derive(Debug, Default)]
 pub struct MeshBuilder {
     buffer: MeshBuffer,
@@ -33,7 +28,6 @@ impl MeshBuilder {
         self.buffer
     }
 
-    /// Merge another buffer's contents into this builder.
     pub fn append_buffer(&mut self, buffer: &MeshBuffer) {
         self.buffer.positions.extend_from_slice(&buffer.positions);
         self.buffer.normals.extend_from_slice(&buffer.normals);
@@ -43,7 +37,6 @@ impl MeshBuilder {
         self.buffer.lines.extend_from_slice(&buffer.lines);
     }
 
-    /// Push a triangle with a face identifier.
     pub fn push_tri(
         &mut self,
         a: [f64; 3],
@@ -79,7 +72,6 @@ impl MeshBuilder {
             .extend_from_slice(&[face_id, face_id, face_id]);
     }
 
-    /// Flat-shaded quad: two triangles with a shared normal.
     pub fn push_quad(
         &mut self,
         a: [f64; 3],
@@ -104,7 +96,6 @@ impl MeshBuilder {
         ]);
     }
 
-    /// Polyline segments.
     pub fn push_polyline(&mut self, points: &[[f64; 3]]) {
         for w in points.windows(2) {
             self.push_line(w[0], w[1]);
@@ -112,7 +103,6 @@ impl MeshBuilder {
     }
 }
 
-/// Signed area of an XZ polygon (> 0 means counter-clockwise as seen from +Y).
 pub fn polygon_signed_area_xz(points: &[[f64; 2]]) -> f64 {
     let mut sum = 0.0;
     let n = points.len();
@@ -123,7 +113,6 @@ pub fn polygon_signed_area_xz(points: &[[f64; 2]]) -> f64 {
     sum / 2.0
 }
 
-/// Segment/segment orientation test with epsilon (returns -1, 0, +1).
 fn orient(a: [f64; 2], b: [f64; 2], p: [f64; 2]) -> f64 {
     let v = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
     if v > 1e-9 {
@@ -135,7 +124,6 @@ fn orient(a: [f64; 2], b: [f64; 2], p: [f64; 2]) -> f64 {
     }
 }
 
-/// Proper segment intersection (touching allowed, treated as no intersection).
 fn segments_cross(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
     let o1 = orient(a, b, c);
     let o2 = orient(a, b, d);
@@ -145,10 +133,6 @@ fn segments_cross(a: [f64; 2], b: [f64; 2], c: [f64; 2], d: [f64; 2]) -> bool {
         && ((o3 > 0.0 && o4 < 0.0) || (o3 < 0.0 && o4 > 0.0))
 }
 
-/// Ear-clipping triangulation of a planar polygon given in XZ order.
-/// Returns triangle index triples into `points`, using the input vertex order.
-/// Handles concave polygons; ears are validated by reflex-vertex containment
-/// and diagonal/boundary intersection tests.
 pub fn earclip_xz(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
     let n = points.len();
     if n < 3 {
@@ -158,7 +142,6 @@ pub fn earclip_xz(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
         return vec![[0, 1, 2]];
     }
 
-    // Work internally with CCW winding.
     let flip = polygon_signed_area_xz(points) < 0.0;
 
     let is_convex = |verts: &[usize], k: usize, len: usize| -> bool {
@@ -179,7 +162,6 @@ pub fn earclip_xz(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
             d2 = -d2;
             d3 = -d3;
         }
-        // strictly inside the (CCW) ear triangle
         d1 > 1e-9 && d2 > 1e-9 && d3 > 1e-9
     };
 
@@ -199,7 +181,6 @@ pub fn earclip_xz(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
             let next = remaining[(k + 1) % len];
             let t = [prev, cur, next];
 
-            // 1. no strictly-inside remaining convex corner? reject via reflex vertices
             for (pos, &ri) in remaining.iter().enumerate() {
                 if pos == (k + len - 1) % len || pos == k || pos == (k + 1) % len {
                     continue;
@@ -208,15 +189,12 @@ pub fn earclip_xz(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
                     continue 'outer;
                 }
             }
-            // 2. the diagonal (prev → next) must not cross other boundary edges
             let a = points[prev];
             let b = points[next];
             for e in 0..len {
                 let v0 = remaining[e];
                 let v1 = remaining[(e + 1) % len];
-                // skip edges sharing ear endpoints
                 if v0 == prev || v0 == next || v1 == prev || v1 == next {
-                    // still check the *adjacent* edge (prev,cur) etc.? Those are the ear's own edges; skip.
                     continue;
                 }
                 if segments_cross(a, b, points[v0], points[v1]) {
@@ -229,8 +207,6 @@ pub fn earclip_xz(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
             break 'outer;
         }
         if !clipped {
-            // Degenerate polygon: clip the first convex corner regardless of
-            // containment, else drop the first vertex to make progress.
             if let Some(k) =
                 (0..remaining.len()).find(|&k| is_convex(&remaining, k, remaining.len()))
             {
@@ -254,7 +230,6 @@ pub fn earclip_xz(points: &[[f64; 2]]) -> Vec<[usize; 3]> {
     tris
 }
 
-/// Möller-Trumbore ray-triangle intersection. Returns (distance, face_id) along ray.
 pub fn ray_triangle(
     origin: [f64; 3],
     dir: [f64; 3],
@@ -297,7 +272,6 @@ pub fn ray_triangle(
     }
 }
 
-/// Normal of a triangle.
 pub fn tri_normal(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] {
     let e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -314,7 +288,6 @@ pub fn tri_normal(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> [f64; 3] {
     }
 }
 
-/// Closest distance between a ray and a 3D segment. Returns (distance, ray param).
 pub fn ray_point_segment_distance(
     origin: [f64; 3],
     dir: [f64; 3],
@@ -345,7 +318,6 @@ pub fn ray_point_segment_distance(
     };
 
     if denom.abs() < 1e-12 {
-        // Parallel: distance via endpoint projections.
         let t = (-e_ / c_).clamp(0.0, 1.0);
         let s = ((t * b_) - d_) / a_;
         let s2 = s.max(0.0);
@@ -361,7 +333,6 @@ pub fn ray_point_segment_distance(
     (dist_fn(s0, t1), s0)
 }
 
-/// Transform MeshBuffer vertices into world space (used for OBJ/STL export).
 pub fn mesh_world(buffer: &MeshBuffer, t: &Transform) -> MeshBuffer {
     let mut out = MeshBuffer::default();
     for chunk in buffer.positions.chunks(9) {
