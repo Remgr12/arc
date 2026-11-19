@@ -1,10 +1,3 @@
-//! Payload -> `MeshBuffer` evaluation, backed by the truck kernel.
-//!
-//! Solid payloads are realized as truck B-rep solids and tessellated
-//! with `truck-meshalgo`; architecture/wireframe/NURBS payloads keep
-//! the old mesh-level generators (NURBS curves/surfaces now evaluated
-//! through truck's rational basis functions).
-
 use std::f64::consts::TAU;
 
 use truck_geometry::prelude::{BoundedCurve, BoundedSurface};
@@ -85,7 +78,6 @@ pub fn generate(kind: &Geometry) -> Result<MeshBuffer, String> {
             mb.append_buffer(&solid_to_buffer(&solid, TESS_TOL));
         }
         Geometry::Slab { polygon, height } => {
-            // slab = extruded footprint 0..height (truck prism)
             let solid = shapes::slab_solid(polygon, *height)?;
             mb.append_buffer(&solid_to_buffer(&solid, TESS_TOL));
         }
@@ -123,7 +115,6 @@ pub fn generate(kind: &Geometry) -> Result<MeshBuffer, String> {
             mb.append_buffer(&solid_to_buffer(&solid, TESS_TOL));
         }
 
-        // ---- mesh-level payloads (old generators)
         Geometry::Plane { width, depth } => gen_plane(&mut mb, *width, *depth),
         Geometry::Sweep {
             path,
@@ -166,7 +157,6 @@ pub fn generate(kind: &Geometry) -> Result<MeshBuffer, String> {
             gen_imported_mesh(&mut mb, positions, indices)?
         }
 
-        // ---- NURBS (evaluated through truck)
         Geometry::NurbsSurface {
             control_points,
             u_degree,
@@ -204,7 +194,6 @@ pub fn generate(kind: &Geometry) -> Result<MeshBuffer, String> {
             *samples_v,
         )?,
 
-        // ---- sketches / wireframe
         Geometry::LineCurve { end } => {
             mb.push_line([0.0, 0.0, 0.0], *end);
         }
@@ -239,7 +228,6 @@ pub fn generate(kind: &Geometry) -> Result<MeshBuffer, String> {
     Ok(mb.into_buffer())
 }
 
-/// Realize a payload sub-tree as a truck solid (B-rep payload set only).
 pub fn payload_to_solid(kind: &Geometry) -> Result<Solid, String> {
     match kind {
         Geometry::Box {
@@ -314,14 +302,10 @@ pub fn payload_to_solid(kind: &Geometry) -> Result<Solid, String> {
     }
 }
 
-/// B-rep boolean union/difference/intersection via truck-shapeops with adaptive tolerance.
 fn csg_boolean(op: CsgOperation, a: Solid, b: Solid) -> Result<Solid, String> {
     super::csg::boolean(op, &a, &b)
 }
 
-// ------------------------------------------------------------------ helpers
-
-/// Emit an imported triangle soup directly.
 fn gen_imported_mesh(
     mb: &mut MeshBuilder,
     positions: &[[f64; 3]],
@@ -345,8 +329,6 @@ fn gen_imported_mesh(
     Ok(())
 }
 
-/// Emit a closed axis-aligned cuboid from corners min/max; faces are tagged
-/// `[face_offset, face_offset+6)` and the next free id is returned.
 fn emit_cuboid(mb: &mut MeshBuilder, min: [f64; 3], max: [f64; 3], face_offset: u32) -> u32 {
     let (x0, x1) = (min[0], max[0]);
     let (y0, y1) = (min[1], max[1]);
@@ -408,7 +390,6 @@ fn emit_cuboid(mb: &mut MeshBuilder, min: [f64; 3], max: [f64; 3], face_offset: 
     face_id
 }
 
-/// Extrude a closed XZ profile (ensured CCW) between y0 and y1 with caps.
 #[allow(dead_code)]
 fn gen_prism_xz(mb: &mut MeshBuilder, profile: &mut [[f64; 2]], y0: f64, y1: f64) {
     ensure_ccw(profile);
@@ -459,7 +440,6 @@ fn gen_prism_xz(mb: &mut MeshBuilder, profile: &mut [[f64; 2]], y0: f64, y1: f64
     }
 }
 
-/// Reverse the polygon in place if clockwise.
 #[allow(dead_code)]
 fn ensure_ccw(profile: &mut [[f64; 2]]) {
     if polygon_signed_area_xz(profile) < 0.0 {
@@ -487,8 +467,6 @@ fn norm3(a: [f64; 3]) -> [f64; 3] {
         [a[0] / l, a[1] / l, a[2] / l]
     }
 }
-
-// ---------------------------------------------------------------- architecture
 
 fn gen_plane(mb: &mut MeshBuilder, width: f64, depth: f64) {
     let (w, d) = (width / 2.0, depth / 2.0);
@@ -899,9 +877,6 @@ fn gen_dimension(mb: &mut MeshBuilder, start: [f64; 3], end: [f64; 3]) {
     }
 }
 
-// ---------------------------------------------------------------- sweep/loft
-
-/// Parallel transport frames along a polyline (origin, right, up).
 fn path_frames(path: &[[f64; 3]]) -> Vec<([f64; 3], [f64; 3], [f64; 3])> {
     let mut frames = Vec::with_capacity(path.len());
     if path.is_empty() {
@@ -941,7 +916,6 @@ fn path_frames(path: &[[f64; 3]]) -> Vec<([f64; 3], [f64; 3], [f64; 3])> {
     frames
 }
 
-/// Tube swept along a polyline path with flat end caps.
 fn gen_sweep(
     mb: &mut MeshBuilder,
     path: &[[f64; 3]],
@@ -1008,7 +982,6 @@ fn gen_sweep(
     Ok(())
 }
 
-/// Stitch consecutive equal-count section rings into flat-shaded quads.
 fn stitch_sections(mb: &mut MeshBuilder, sections: &[Vec<[f64; 3]>]) -> Result<(), String> {
     if sections.len() < 2 {
         return Err("loft needs at least 2 sections".into());
@@ -1034,7 +1007,6 @@ fn stitch_sections(mb: &mut MeshBuilder, sections: &[Vec<[f64; 3]>]) -> Result<(
     Ok(())
 }
 
-/// Stitch sections + fan caps via XZ earclipping.
 fn gen_loft(mb: &mut MeshBuilder, sections: &[Vec<[f64; 3]>]) -> Result<(), String> {
     stitch_sections(mb, sections)?;
     let avg_pt = |ring: &[[f64; 3]]| -> [f64; 3] {
@@ -1085,9 +1057,6 @@ fn gen_loft(mb: &mut MeshBuilder, sections: &[Vec<[f64; 3]>]) -> Result<(), Stri
     Ok(())
 }
 
-// ---------------------------------------------------------------------- nurbs
-
-/// Clamped uniform knot vector for `n` control points of `degree`.
 fn clamped_uniform_knots(n: usize, degree: usize) -> Vec<f64> {
     let total = n + degree + 1;
     (0..total)
@@ -1103,7 +1072,6 @@ fn clamped_uniform_knots(n: usize, degree: usize) -> Vec<f64> {
         .collect()
 }
 
-/// Sample a payload NURBS curve into `n` 3D points via truck.
 fn sample_nurbs_curve(points: &[[f64; 4]], degree: u32, n: usize) -> Result<Vec<[f64; 3]>, String> {
     if points.len() < 2 {
         return Err("nurbs curve needs at least 2 control points".into());
@@ -1119,7 +1087,6 @@ fn sample_nurbs_curve(points: &[[f64; 4]], degree: u32, n: usize) -> Result<Vec<
         .collect())
 }
 
-/// NURBS surface: sample (su x sv) truck grid and stitch + boundary rims.
 fn gen_nurbs_surface(
     mb: &mut MeshBuilder,
     cps: &Vec<Vec<[f64; 4]>>,
@@ -1155,10 +1122,8 @@ fn gen_nurbs_surface(
         grid.push(row);
     }
     stitch_sections(mb, &grid)
-    // shell remain: rim lines through truck sample_curve of the boundary rows
 }
 
-/// NURBS loft: sample each section curve through truck and cap.
 fn gen_nurbs_loft(
     mb: &mut MeshBuilder,
     sections: &Vec<Vec<[f64; 4]>>,
@@ -1179,8 +1144,6 @@ fn gen_nurbs_loft(
     gen_loft(mb, &rows)
 }
 
-/// NURBS sweep: sample profile + path through truck, parallel-transport
-/// rings along the path.
 fn gen_nurbs_sweep(
     mb: &mut MeshBuilder,
     path: &Vec<[f64; 4]>,
@@ -1256,13 +1219,10 @@ fn gen_nurbs_sweep(
     gen_loft(mb, &sections)
 }
 
-// --------------------------------------------------------------------- tests
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Distinct face ids present in a buffer.
     fn face_ids(buffer: &MeshBuffer) -> Vec<u32> {
         let mut ids = buffer.tri_face_ids.clone();
         ids.sort();
@@ -1294,7 +1254,6 @@ mod tests {
         })
         .expect("cylinder mesh");
         assert_eq!(buffer.positions.len() / 3, buffer.tri_face_ids.len());
-        // truck's rsweep cylinder: revoluted side + 2 semicircular caps = 4 B-rep faces
         assert_eq!(face_ids(&buffer).len(), 4);
     }
 
@@ -1306,7 +1265,6 @@ mod tests {
         })
         .expect("extrude mesh");
         assert_eq!(buffer.positions.len() / 3, buffer.tri_face_ids.len());
-        // 2 caps + at least one side face per polygon edge
         assert!(face_ids(&buffer).len() >= 6, "quad has 2 caps + 4 sides");
     }
 
@@ -1339,14 +1297,11 @@ mod tests {
     fn solid_fillet_adds_fillet_face_tag() {
         use crate::kernel::fillet::solid_fillet;
         let solid = shapes::box_solid(60.0, 40.0, 20.0).expect("box solid");
-        // vertical edge on +X, +Z corner
         let filleted = solid_fillet(&solid, [[30.0, 10.0, 20.0], [30.0, -10.0, 20.0]], 4.0)
             .expect("box edge fillet");
         let buffer = solid_to_buffer(&filleted, TESS_TOL);
         assert_eq!(buffer.positions.len() / 3, buffer.tri_face_ids.len());
         let ids = face_ids(&buffer);
-        // 6 faces minus the two cut faces stay, both cut faces remain and a
-        // fillet face joins: 6 + 1
         assert_eq!(ids.len(), 7, "filleted box should have 7 faces: {ids:?}");
     }
 
@@ -1382,7 +1337,6 @@ mod tests {
     fn solid_fillet_rejects_unknown_edge() {
         use crate::kernel::fillet::solid_fillet;
         let solid = shapes::box_solid(60.0, 40.0, 20.0).expect("box solid");
-        // no B-rep edge has (35,10,20) as an endpoint
         let result = solid_fillet(&solid, [[30.0, 10.0, 20.0], [35.0, 10.0, 20.0]], 4.0);
         assert!(result.is_err(), "unknown edge pick must be rejected");
     }
@@ -1391,7 +1345,6 @@ mod tests {
     fn solid_fillet_vertical_edge_also_fillets() {
         use crate::kernel::fillet::solid_fillet;
         let solid = shapes::box_solid(60.0, 40.0, 20.0).expect("box solid");
-        // (30,10,20)-(30,10,-20) is the unambiguous vertical edge on x=30,y=10
         let result = solid_fillet(&solid, [[30.0, 10.0, 20.0], [30.0, 10.0, -20.0]], 4.0);
         let filleted = result.expect("vertical edge fillet");
         assert_eq!(filleted.boundaries()[0].len(), 7);
@@ -1427,13 +1380,11 @@ mod tests {
             let dot = (norm[0] as f64) * ox + (norm[1] as f64) * oy + (norm[2] as f64) * oz;
             assert!(dot > 0.0, "torus normal should point outward, dot={dot}");
         }
-        // tube >= radius should clamp rather than error
         assert!(shapes::torus_solid(20.0, 25.0).is_ok());
     }
 
     #[test]
     fn extrude_and_slab_clean_duplicates_and_orient_outward() {
-        // CW vs CCW with repeated closing point
         let cw_dup = vec![
             [-20.0, -15.0],
             [20.0, -15.0],
@@ -1480,7 +1431,6 @@ mod tests {
             corner_radius: 0.0,
         })
         .expect("box mesh");
-        // 12 edges * 2 points * 3 floats = 72 floats
         assert_eq!(buf.lines.len(), 72);
     }
 
