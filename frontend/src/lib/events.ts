@@ -95,8 +95,6 @@ async function runBoot(): Promise<void> {
   void ipc.getPlugins().then((list) => useArcStore.setState({ pluginsList: list })).catch(() => {});
   if (!active) return;
 
-  // Fallback sync: events can be starved in some WebKit environments, so poll
-  // the invoke path and refresh the store when the snapshot version advances.
   let lastSceneVersion = -1;
   let lastOverview = "";
   let lastSettings = "";
@@ -140,9 +138,6 @@ async function runBoot(): Promise<void> {
   stopPolling = () => clearInterval(tick);
 }
 
-/** Attach backend event listeners and do the initial data load. Refcounted:
- * concurrent callers share one boot, and the last release tears it down, which
- * also keeps React StrictMode double mounting stable. */
 export function initEvents(): Promise<() => void> {
   refs += 1;
   if (!bootPromise) {

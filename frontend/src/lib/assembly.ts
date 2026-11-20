@@ -10,8 +10,8 @@ export interface AssemblyMate {
   id: string;
   name: string;
   type: MateType;
-  entityAId: string; // Reference component (fixed)
-  entityBId: string; // Moving component
+  entityAId: string;
+  entityBId: string;
   faceA?: number | null;
   faceB?: number | null;
   offsetDistance?: number;
@@ -35,7 +35,6 @@ class AssemblyManager {
         this.mates = new Map(arr.map((m) => [m.id, m]));
       }
     } catch {
-      // ignore
     }
   }
 
@@ -43,7 +42,6 @@ class AssemblyManager {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(Array.from(this.mates.values())));
     } catch {
-      // ignore
     }
   }
 
@@ -72,11 +70,6 @@ class AssemblyManager {
     return this.applyMate(docId, mate.type, eA, eB, mate.faceA, mate.faceB, mate.offsetDistance ?? 0);
   }
 
-  /**
-   * Solve and apply an assembly mate between two entities / faces.
-   * Calculates the exact rigid 3D transformation (rotation + translation)
-   * to align Component B to Component A and commits it to the scene.
-   */
   public async applyMate(
     docId: string,
     type: MateType,
@@ -104,34 +97,25 @@ class AssemblyManager {
     let newPosB = posB.clone();
 
     if (type === "coincident" || type === "flush") {
-      // Coincident: opposing normals (nB = -nA, faces touch). Flush: parallel normals (nB = nA).
       const targetNormalB = type === "coincident" ? normalA.clone().negate() : normalA.clone();
       const qAlign = new THREE.Quaternion().setFromUnitVectors(normalB, targetNormalB);
 
-      // Rotate B's orientation
       targetRot = qAlign.clone().multiply(rotB).normalize();
 
-      // Vector from B's transform origin to Face B's origin
       const bRelOrigin = originB.clone().sub(posB);
-      // Rotate that relative vector
       const rotatedBRel = bRelOrigin.clone().applyQuaternion(qAlign);
 
-      // Target position for Face B origin: originA + offset along normalA
       const targetFaceBOrigin = originA.clone().addScaledVector(normalA, offset);
 
-      // Component B's new transform position = targetFaceBOrigin - rotatedBRel
       newPosB = targetFaceBOrigin.sub(rotatedBRel);
     } else if (type === "concentric") {
-      // Coaxial alignment of cylinder centers
       const qAlign = new THREE.Quaternion().setFromUnitVectors(normalB, normalA);
       targetRot = qAlign.clone().multiply(rotB).normalize();
 
-      // Align centerline: shift B perpendicularly so originB lies on the axis through originA along normalA
       const delta = originA.clone().sub(originB);
       const perpShift = delta.clone().addScaledVector(normalA, -delta.dot(normalA));
       newPosB = posB.clone().add(perpShift);
     } else if (type === "distance") {
-      // Shift B along normalA until distance equals offset
       const curDist = originB.clone().sub(originA).dot(normalA);
       const shift = offset - curDist;
       newPosB = posB.clone().addScaledVector(normalA, shift);

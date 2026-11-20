@@ -15,7 +15,6 @@ import type {
 } from "./types";
 
 export const ipc = {
-  // app / documents
   getState: (): Promise<AppOverview> => invoke("get_state"),
   getPlugins: (): Promise<PluginInfo[]> => invoke("get_plugins"),
   getSettings: (): Promise<Settings> => invoke("get_settings"),
@@ -85,18 +84,15 @@ export const ipc = {
     primary: string | null,
   ): Promise<void> => invoke("set_selection", { documentId, ids, primary: primary ?? null }),
 
-  // picking
   raycast: (
     documentId: string,
     origin: [number, number, number],
     dir: [number, number, number],
   ): Promise<RayHit | null> => invoke("raycast", { documentId, origin, dir, tolerance: 1.0 }),
 
-  // history
   undo: (documentId: string): Promise<string | null> => invoke("undo", { documentId }),
   redo: (documentId: string): Promise<string | null> => invoke("redo", { documentId }),
 
-  // layers
   addLayer: (documentId: string, name?: string): Promise<string> =>
     invoke("add_layer", { documentId, name: name ?? null }),
   deleteLayer: (documentId: string, layerId: string): Promise<void> =>
@@ -112,20 +108,16 @@ export const ipc = {
   setActiveLayer: (documentId: string, layerId: string): Promise<void> =>
     invoke("set_active_layer", { documentId, layerId }),
 
-  // plugins
   reloadPlugins: (): Promise<PluginInfo[]> => invoke("reload_plugins"),
   setPluginEnabled: (name: string, enabled: boolean): Promise<void> =>
     invoke("set_plugin_enabled", { name, enabled }),
 
-  // import
   importFile: (documentId: string, path: string, format?: string): Promise<ImportResult> =>
     invoke("import_file", { documentId, path, format: format ?? null }),
 
-  // export
   exportScene: (documentId: string, path: string, format: string): Promise<string> =>
     invoke("export_scene", { documentId, path, format }),
 
-  // CSG booleans
   csgApply: (
     documentId: string,
     operation: "union" | "difference" | "intersection",
@@ -139,18 +131,15 @@ export const ipc = {
       secondId,
     }),
 
-  // sheet metal
   sheetmetalMaterials: (): Promise<SheetMetalMaterial[]> =>
     invoke("sheetmetal_materials"),
   sheetmetalFlatPattern: (spec: unknown): Promise<SheetMetalFlatPattern> =>
     invoke("sheetmetal_flat_pattern", { spec }),
 
-  // materials
   setEntityMaterial: (documentId: string, entityId: string, material: string | null): Promise<void> =>
     invoke("set_entity_material", { documentId, entityId, material }),
   getMaterialLibrary: (): Promise<MaterialLibraryEntry[]> => invoke("get_material_library"),
 
-  // updater
   checkForUpdates: (): Promise<UpdateNotice> => invoke("check_for_updates"),
   installUpdate: (): Promise<void> => invoke("install_update"),
 };

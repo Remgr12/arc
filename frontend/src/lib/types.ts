@@ -31,7 +31,6 @@ export type ToolId =
   | "revolve"
   | "sweep"
   | "loft"
-  /** Legacy sketch meta-tool; maps to polyline. */
   | "sketch";
 
 export type GeometryCategory = "primitive" | "sketch" | "solid" | "architecture" | "annotation";
@@ -60,7 +59,6 @@ export interface EntityData {
   geometry: Geometry;
   triPositions?: number[] | null;
   triNormals?: number[] | null;
-  /** Per-triangle face group id (parallel to triPositions, 1 per triangle). */
   triFaceIds?: number[] | null;
   lines?: number[] | null;
   material?: string | null;

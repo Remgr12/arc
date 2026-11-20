@@ -84,7 +84,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     useArcStore.getState().setView("editor");
   }),
 
-  /** Open a workspace project by path, reusing an already-open document. */
   openProjectPath: guard(async (path: string) => {
     if (!path) return;
     const overview = useArcStore.getState().overview;
@@ -198,7 +197,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     useArcStore.getState().setStatusMessage("Redo");
   }),
 
-  /** SolveSpace-style rapid workplane activation (W key). */
   activateWorkplane: () => {
     const st = useArcStore.getState();
     const scene = st.scene;
@@ -257,7 +255,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     st.setStatusMessage("Workplane: Ground (Y = 0)");
   },
 
-  /** Toggle construction / reference geometry mode for selected sketch entities. */
   toggleConstruction: guard(async () => {
     const docId = requireDoc();
     const scene = useArcStore.getState().scene;
@@ -274,12 +271,10 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     useArcStore.getState().setStatusMessage(isNow ? "Construction geometry ON" : "Construction geometry OFF");
   }),
 
-  /** Orient viewport camera to standard orthogonal CAD views. */
   setStandardView: (view: "front" | "top" | "right" | "iso" | "back" | "bottom" | "left") => {
     window.dispatchEvent(new CustomEvent("arc-standard-view", { detail: { view } }));
   },
 
-  /** Set cross-section clipping plane aligned to a face. */
   sectionOnFace: guard(async (entityId?: string, faceIndex?: number) => {
     const st = useArcStore.getState();
     const scene = st.scene;
@@ -294,7 +289,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     st.setStatusMessage(`Section view on Face ${targetFace}`);
   }),
 
-  /** 1-click 3D print export (STL format). */
   exportSelectedStl: guard(async () => {
     const st = useArcStore.getState();
     if (!st.scene || st.scene.selection.length === 0) {
@@ -332,7 +326,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     await ipc.explodeEntities(id, scene.selection, 40);
   }),
 
-  /** Hollow out the selected solid (leaving the selected face, or +Y top face, open) with wall thickness `t`. */
   shellSelection: guard(async (rawThickness: number = 2) => {
     const docId = requireDoc();
     const store = useArcStore.getState();
@@ -434,7 +427,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
       };
       localOffset.set(0, (localNormal.y < -0.5 ? -1 : 1) * (t + 0.1) * 0.5, 0);
     } else if (entity.triPositions && entity.triPositions.length >= 9) {
-      // Fallback for arbitrary B-rep solids: compute local bounding box and shell with an inset box
       const pos = entity.triPositions;
       let minX = Infinity, minY = Infinity, minZ = Infinity;
       let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -501,7 +493,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     }
   }),
 
-  /** Bevel the currently selected 3D edge at 45° by `distance` using a CSG cutter. */
   chamferSelectedEdge: guard(async (rawDistance: number = 2) => {
     const docId = requireDoc();
     const store = useArcStore.getState();
@@ -532,7 +523,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     if (edgeLen < 1e-4) return;
     const uVec = edgeVec.clone().normalize();
 
-    // Compute world center of the solid from its triangle positions
     const center = pos.clone();
     if (entity.triPositions && entity.triPositions.length >= 9) {
       const box = new THREE.Box3();
@@ -556,7 +546,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     const cutterH = d * 3;
     const cutterW = edgeLen + d * 4;
     const cutterD = d * 4;
-    // Place cutter so its inner face (-cutterH/2 along outward) lies at M - (d / sqrt(2)) * outward
     const shift = cutterH * 0.5 - d * Math.SQRT1_2;
     const cutterCenter = M.clone().addScaledVector(outward, shift);
     const basisMat = new THREE.Matrix4().makeBasis(uVec, outward, bVec);
@@ -594,7 +583,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     }
   }),
 
-  /** Create a linear array of `count` copies spaced by `spacing` along `axis` ("x" | "y" | "z"). */
   linearPattern: guard(
     async (opts?: { count?: number; spacing?: number; axis?: "x" | "y" | "z" }) => {
       const docId = requireDoc();
@@ -647,7 +635,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     },
   ),
 
-  /** Create a circular array of `count` copies rotated over `angleDeg` around `axis` ("x" | "y" | "z"). */
   circularPattern: guard(
     async (opts?: { count?: number; angleDeg?: number; axis?: "x" | "y" | "z" }) => {
       const docId = requireDoc();
@@ -678,7 +665,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
       for (const src of sourceEntities) {
         const origPos = new THREE.Vector3(...src.transform.position);
         const origQuat = new THREE.Quaternion(...src.transform.rotation);
-        // If the entity is sitting right on the rotation axis, orbit around a 30 cm radius ring
         const radial = origPos.clone().addScaledVector(axisVec, -origPos.dot(axisVec));
         const pivot =
           radial.lengthSq() < 1e-3
@@ -767,7 +753,6 @@ export const actions = {  booleanApply: guard(async (operation: "union" | "diffe
     await ipc.setSelection(id, [], null);
   }),
 
-  /** Toggle isolation: hide everything not selected; off restores previously visible items. */
   isolateSelection: guard(async () => {
     const id = requireDoc();
     const store = useArcStore.getState();
@@ -888,7 +873,6 @@ async function saveDocumentAs(): Promise<void> {
   await ipc.saveDocument(id, path as string);
   await maybeCaptureThumbnail(id);
 }
-/** Ask the viewport renderer for the current frame (downscaled PNG data URL). */
 export function requestViewportThumbnail(): Promise<string | null> {
   return new Promise((resolve) => {
     const timer = window.setTimeout(() => resolve(null), 300);
@@ -903,7 +887,6 @@ export function requestViewportThumbnail(): Promise<string | null> {
   });
 }
 
-/** Best-effort: capture the viewport and store it next to the saved file. */
 async function maybeCaptureThumbnail(docId: string): Promise<void> {
   try {
     const scene = useArcStore.getState().scene;
@@ -922,7 +905,6 @@ async function maybeCaptureThumbnail(docId: string): Promise<void> {
   }
 }
 
-/** Create geometry for the active tool at a world point (creation tools). */
 export function geometryForTool(tool: ToolId): { type: string } | null {
   return DEFAULT_GEOMETRY[tool] ?? null;
 }

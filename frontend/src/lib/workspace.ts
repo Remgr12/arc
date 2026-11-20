@@ -39,7 +39,6 @@ export function decideStartupFlow(): void {
   const folder = prefs?.folder ?? settings?.workspace_dir ?? null;
   st.setWorkspaceFolder(folder);
 
-  // Session restore when enabled and a last active document is available.
   const overview = st.overview;
   const active = overview?.documents.find((d) => d.id === overview.active);
   const restored = Boolean(overview?.settings.reopen_last_session && active?.path);
@@ -53,6 +52,5 @@ export function decideStartupFlow(): void {
   }
 
   st.setView("dashboard");
-  // The welcome screen only really belongs to first-time use (no workspace yet).
   st.setOnboardingOpen(!folder);
 }
