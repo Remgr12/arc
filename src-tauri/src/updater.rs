@@ -6,7 +6,6 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 use crate::state::{self, SharedState};
 
-/// Auto checks run at most once every 12 hours since the last check.
 const CHECK_INTERVAL_SECS: i64 = 12 * 60 * 60;
 
 static PENDING: Mutex<Option<Update>> = Mutex::new(None);
@@ -26,8 +25,6 @@ fn now_secs() -> i64 {
         .unwrap_or(0)
 }
 
-/// Updater applies to AppImage / NSIS-MSI / app installs; Flatpak and system
-/// packages (deb/rpm) are updated by their own tooling.
 fn supported_platform() -> bool {
     if std::path::Path::new("/.flatpak-info").exists() || std::env::var_os("FLATPAK_ID").is_some() {
         return false;
@@ -40,7 +37,6 @@ fn supported_platform() -> bool {
     true
 }
 
-/// Launch a check from app setup if 12+ hours have passed since the last one.
 pub fn maybe_check_on_startup(app: AppHandle) {
     if !supported_platform() {
         return;
@@ -59,7 +55,6 @@ pub fn maybe_check_on_startup(app: AppHandle) {
     touch_last_check(&shared, now);
     let handle = app.clone();
     std::thread::spawn(move || {
-        // Give the webview time to attach so the notice event is not missed.
         std::thread::sleep(std::time::Duration::from_secs(8));
         tauri::async_runtime::block_on(async move {
             let _ = check_and_notify(&handle).await;
@@ -78,9 +73,6 @@ fn touch_last_check(shared: &SharedState, now: i64) {
     }
 }
 
-/// Run one update check and surface the result to the frontend. Results are
-/// both emitted as `arc://update` and cached so the frontend polling fallback
-/// (`get_state`) still sees the notice.
 async fn check_and_notify(app: &AppHandle) -> Result<UpdateNotice, String> {
     let notice = check(app).await?;
     let _ = app.emit("arc://update", &notice);
@@ -125,7 +117,6 @@ async fn check(app: &AppHandle) -> Result<UpdateNotice, String> {
     }
 }
 
-/// Cache that keeps the last notice around for the frontend polling fallback.
 pub struct UpdateNoticeCache(pub Option<UpdateNotice>);
 
 #[tauri::command]
