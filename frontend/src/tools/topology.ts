@@ -1,23 +1,9 @@
 import * as THREE from "three";
 import type { EntityData } from "../lib/types";
 
-// ---------------------------------------------------------------------------
-// Topology helpers for face/edge picking.
-//
-// The backend tags every triangle of a meshed entity with a face group id
-// (`EntityData.triFaceIds`, one entry per triangle). Faces are identified by
-// that group id; entities without tags (imports, meshes) fall back to
-// whole-entity picking.
-//
-// Edge identity is segment-based: the entity's `lines` array holds segment
-// pairs (6 floats per segment, local coordinates); pick by segment index.
-// ---------------------------------------------------------------------------
-
 export interface FaceGroup {
   index: number;
-  /** Number of triangles in the group. */
   triCount: number;
-  /** Representative (most frequent) normal of the triangles. */
   normal: [number, number, number];
 }
 
@@ -32,7 +18,6 @@ export interface FaceHit {
 export interface EdgeHit {
   entityId: string;
   segIndex: number;
-  /** Stable edge key: `${entityId}:${segIndex}`. */
   key: string;
   distance: number;
   point: [number, number, number];
@@ -40,7 +25,6 @@ export interface EdgeHit {
 
 const faceGroupCache = new WeakMap<EntityData, FaceGroup[]>();
 
-/** Group the entity's triangles by backend face tag (cached per entity snapshot). */
 export function deriveFaces(entity: EntityData): FaceGroup[] {
   const cached = faceGroupCache.get(entity);
   if (cached) return cached;
@@ -50,9 +34,7 @@ export function deriveFaces(entity: EntityData): FaceGroup[] {
   if (!tags || !positions || tags.length === 0) return [];
 
   const triCount = Math.floor(positions.length / 9);
-  // Backend mesh buffer pushes 3 entries per triangle into tri_face_ids (one per vertex)
   const stride = tags.length === Math.floor(positions.length / 3) ? 3 : 1;
-  // Per-tag: triangle count, normal histogram.
   const groups = new Map<number, { count: number; norms: Map<string, number> }>();
   for (let tri = 0; tri < triCount; tri++) {
     const tag = tags[tri * stride];
@@ -67,7 +49,6 @@ export function deriveFaces(entity: EntityData): FaceGroup[] {
       const nx = normals[o] ?? 0;
       const ny = normals[o + 1] ?? 0;
       const nz = normals[o + 2] ?? 0;
-      // Quantize to avoid float noise splitting the mode.
       const key = `${Math.round(nx * 100)},${Math.round(ny * 100)},${Math.round(nz * 100)}`;
       g.norms.set(key, (g.norms.get(key) ?? 0) + 1);
     }
@@ -93,10 +74,6 @@ export function deriveFaces(entity: EntityData): FaceGroup[] {
   return out;
 }
 
-/**
- * Compute world-space plane origin, normal, and label for a selected face on an entity
- * (or the entity's top horizontal face when `faceIndex === null`).
- */
 export function facePlaneInfo(
   entity: EntityData,
   faceIndex: number | null,
@@ -160,8 +137,6 @@ export function facePlaneInfo(
     }
   }
 
-  // Fallback when faceIndex is null or mesh has no tags:
-  // Detect top-most horizontal surface of the entity
   if (entity.triPositions && entity.triPositions.length >= 9) {
     const posArr = entity.triPositions;
     let maxY = -Infinity;
@@ -193,7 +168,6 @@ export function facePlaneInfo(
   const py = entity.transform.position[1] ?? 0;
   const geom = entity.geometry as Record<string, unknown>;
   const h = typeof geom.height === "number" ? geom.height : 0;
-  // Primitives are extruded upwards from py, so the top is py + h (never inside the body)
   const elev = py + h;
   return {
     origin: [pos.x, elev, pos.z],
@@ -203,7 +177,6 @@ export function facePlaneInfo(
   };
 }
 
-/** Build a local-space overlay geometry for one face group of the entity. */
 export function faceOverlayGeometry(
   entity: EntityData,
   faceIndex: number,
@@ -231,7 +204,6 @@ export function faceOverlayGeometry(
   return geometry;
 }
 
-/** Local-space line geometry for one segment of the entity. */
 export function edgeOverlayGeometry(
   entity: EntityData,
   segIndex: number,
@@ -246,10 +218,6 @@ export function edgeOverlayGeometry(
   return geometry;
 }
 
-/**
- * Screen-space nearest-segment edge pick. Segments closer than `thresholdPx`
- * (in host pixels) qualify; the closest wins.
- */
 const _v0 = new THREE.Vector3();
 const _v1 = new THREE.Vector3();
 const _s0 = new THREE.Vector3();
@@ -257,10 +225,6 @@ const _s1 = new THREE.Vector3();
 const _p0 = new THREE.Vector3();
 const _p1 = new THREE.Vector3();
 
-/**
- * Screen-space nearest-segment edge pick. Segments closer than `thresholdPx`
- * (in host pixels) qualify; the closest wins. Zero heap allocations in the loop.
- */
 export function pickEdgeScreen(
   entity: EntityData,
   object: THREE.Object3D,
@@ -294,7 +258,6 @@ export function pickEdgeScreen(
     const ay = (-_p0.y + 1) * halfH;
     const bx = (_p1.x + 1) * halfW;
     const by = (-_p1.y + 1) * halfH;
-    // Quick AABB reject in screen space before hypot/dot
     if (
       px < Math.min(ax, bx) - bestPx ||
       px > Math.max(ax, bx) + bestPx ||
@@ -321,10 +284,6 @@ export function pickEdgeScreen(
   return bestSeg >= 0 && bestPoint ? { segIndex: bestSeg, point: bestPoint, distance: bestPx } : null;
 }
 
-/**
- * Extract the 2D planar polygon boundary of a solid face (in basis UV coordinates).
- * Used for generalized direct push-pull on arbitrary B-rep & boolean solids.
- */
 export function faceBoundaryPolygon(
   entity: EntityData,
   faceIndex: number,
@@ -337,7 +296,6 @@ export function faceBoundaryPolygon(
   const triCount = Math.floor(positions.length / 9);
   const stride = tags.length === Math.floor(positions.length / 3) ? 3 : 1;
 
-  // Track directed boundary edges: key -> count & [p1, p2]
   const edgeCount = new Map<string, { p1: THREE.Vector3; p2: THREE.Vector3; count: number }>();
   const pos = new THREE.Vector3(...entity.transform.position);
   const quat = new THREE.Quaternion(...entity.transform.rotation);
@@ -373,7 +331,6 @@ export function faceBoundaryPolygon(
     }
   }
 
-  // Boundary edges belong to exactly one triangle in this face
   const boundary: { p1: THREE.Vector3; p2: THREE.Vector3 }[] = [];
   for (const entry of edgeCount.values()) {
     if (entry.count === 1) {
@@ -383,7 +340,6 @@ export function faceBoundaryPolygon(
 
   if (boundary.length < 3) return null;
 
-  // Chain boundary edges into an ordered loop
   const loop: THREE.Vector3[] = [boundary[0].p1, boundary[0].p2];
   const used = new Set<number>([0]);
 
@@ -408,14 +364,12 @@ export function faceBoundaryPolygon(
     if (!found) break;
   }
 
-  // Remove duplicate closure point if present
   if (loop.length > 3 && loop[0].distanceTo(loop[loop.length - 1]) < 1e-3) {
     loop.pop();
   }
 
   if (loop.length < 3) return null;
 
-  // Project loop to 2D plane UV
   return loop.map((p) => {
     const rel = p.clone().sub(basis.origin);
     return [rel.dot(basis.u), -rel.dot(basis.v)] as [number, number];

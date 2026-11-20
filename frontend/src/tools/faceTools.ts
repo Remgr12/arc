@@ -8,28 +8,15 @@ import type { EntityData, Geometry } from "../lib/types";
 import { uiCapture } from "../lib/uiCapture";
 import { evalMathExpr } from "./sketch";
 
-// ---------------------------------------------------------------------------
-// Face tools: Extrude Face / Offset Face (prisms first: box, extrude,
-// cylinder, cone via geometry param updates + re-center transform) and
-// Fillet Edge (solid_fillet payload through the vendored truck backend).
-//
-// Gizmo: a THREE.ArrowHelper along the face normal (or the picked edge),
-// drag along its screen projection, plus an inline numeric dimension input
-// that commits through updateGeometry (undo history lives in the backend).
-// ---------------------------------------------------------------------------
-
-const ACCENT = 0x0ea5a5; // teal gizmo color
+const ACCENT = 0x0ea5a5;
 const MIN_PARAM = 0.05;
 
 type ParamKey = "width" | "height" | "depth" | "radius" | "none";
 
 interface Param {
   kind: ParamKey;
-  /** Local axis pointing outward from the picked face. */
   axis: THREE.Vector3;
-  /** True for centered-local kinds (box, extrude) or base-shifted kinds: param change shifts origin. */
   recenters: boolean;
-  /** Fraction of delta to shift along `axis` when `recenters` is true (default 0.5). */
   shiftFactor?: number;
   label: string;
 }
@@ -41,7 +28,6 @@ interface DragState {
   delta: number;
   screenAnchor: { x: number; y: number };
   screenUnit: { x: number; y: number };
-  /** World units per screen px along the axis. */
   pxToWorld: number;
   origPos?: [number, number, number];
   origScale?: [number, number, number];
@@ -72,10 +58,9 @@ const FILLET_KINDS = new Set([
 ]);
 
 export function faceEditable(_kind: string): boolean {
-  return true; // All planar solid faces are directly push-pullable
+  return true;
 }
 
-/** Map the entity + face into the geometry param it controls. */
 export function faceParam(entity: EntityData, faceIndex: number): Param | null {
   const group = deriveFaces(entity).find((f) => f.index === faceIndex);
   if (!group) {
@@ -104,7 +89,6 @@ export function faceParam(entity: EntityData, faceIndex: number): Param | null {
       if (ny >= 0) {
         return { kind: "height", axis: axisFor(0, 1, 0), recenters: false, label: "Height" };
       }
-      // Cylinder/cone/column base cap at local y = 0: pulling along -Y increases height and shifts base by delta.
       return {
         kind: "height",
         axis: axisFor(0, -1, 0),
@@ -151,8 +135,6 @@ function geomWith(entity: EntityData, key: ParamKey, value: number): Geometry {
   return { ...entity.geometry, [key]: Math.max(MIN_PARAM, value) } as Geometry;
 }
 
-// ------------------------------------------------------------------ helpers
-
 function detachGizmo(): void {
   if (!tool.gizmo) return;
   tool.gizmo = null;
@@ -160,7 +142,6 @@ function detachGizmo(): void {
   tool.drag = null;
 }
 
-/** Rebuild the arrow gizmo for the active face/edge ref. */
 function updateGizmo(ctx: ToolContext, entityId: string): void {
   const store = useArcStore.getState();
   const entity = ctx.entityById(entityId);
@@ -229,8 +210,6 @@ function updateGizmo(ctx: ToolContext, entityId: string): void {
   ctx.setPreview(gizmo, "face-gizmo");
 }
 
-// ---------------------------------------------------------- numeric overlay
-
 function closeNumberInput(): void {
   const el = tool.input;
   if (!el) return;
@@ -239,7 +218,6 @@ function closeNumberInput(): void {
   el.remove();
 }
 
-/** Inline numeric input projected at host-relative `screen`. Enter/blur commits. */
 function showNumberInput(
   ctx: ToolContext,
   screen: { x: number; y: number } | null,
@@ -298,9 +276,6 @@ function showNumberInput(
   input.select();
 }
 
-// ------------------------------------------------------------ pick/arming
-
-/** Arm the face/edge ref from the pointer (returns true when armed). */
 function armFromPick(event: PointerEvent, ctx: ToolContext, preferEdge = false): boolean {
   if (preferEdge) {
     const edge = ctx.pickEdge(event, 10);
@@ -349,9 +324,6 @@ function ensureEntitySelected(ctx: ToolContext, entityId: string): void {
   void ctx.setSelection([entityId], entityId);
 }
 
-// ------------------------------------------------------------------- drag
-
-/** Screen geometry of the world axis at `anchor` (px, host-relative). */
 function screenAxisGeometry(
   ctx: ToolContext,
   anchor: THREE.Vector3,
@@ -517,7 +489,6 @@ function commitFillet(
   const world = ctx.objectFor(entityId);
   if (!world) return;
   void world.updateMatrixWorld();
-  // Backend expects the edge in source payload (local) coordinates.
   const payload: Geometry = {
     type: "solid_fillet",
     source: entity.geometry,
@@ -579,8 +550,6 @@ function fmt(v: number): string {
   return `${Math.round(v * 10) / 10}`;
 }
 
-// ------------------------------------------------------------------- tools
-
 function faceToolHandlers(id: ToolHandler["id"], label: string): ToolHandler {
   return {
     id,
@@ -625,7 +594,6 @@ function faceToolHandlers(id: ToolHandler["id"], label: string): ToolHandler {
       const store = useArcStore.getState();
       const clickedFace = ctx.pickFace(event);
 
-      // If no face is selected yet, or the user clicked a different face, select it!
       if (
         !store.selFace ||
         (clickedFace &&
@@ -756,7 +724,6 @@ function faceToolHandlers(id: ToolHandler["id"], label: string): ToolHandler {
       commitValue(ctx, entity.id, param, parsed, parsed - current);
       return true;
     },
-    /** Clicking the displayed number opens the inline input for exact values. */
     onDoubleClick(event, ctx) {
       const store = useArcStore.getState();
       const entity = store.selFace ? ctx.entityById(store.selFace.entityId) : null;
@@ -812,7 +779,6 @@ export const filletEdgeTool: ToolHandler = {
   },
     onPointerDown(event, ctx) {
       if (event.button !== 0) return false;
-      // Always allow picking an edge directly (or re-picking another edge).
       const pickedEdge = ctx.pickEdge(event, 10);
       if (pickedEdge) {
         ctx.setSelectionRef({
