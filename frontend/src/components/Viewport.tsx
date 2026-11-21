@@ -52,11 +52,9 @@ import { uiCapture } from "../lib/uiCapture";
 interface ViewAnim {
   start: number;
   duration: number;
-  /** Orbit direction flight (gizmo planes). */
   dirFrom?: THREE.Vector3;
   dirTo?: THREE.Vector3;
   radius?: number;
-  /** Camera + target flight (fit view, focus entity). */
   posFrom?: THREE.Vector3;
   posTo?: THREE.Vector3;
   targetFrom?: THREE.Vector3;
@@ -113,11 +111,8 @@ interface ViewportRefs {
   palette: ViewPalette;
   marquee: MarqueeState | null;
   marqueeEl: HTMLDivElement | null;
-  /** Screen position and timestamp of an in-flight right-button press (time-sensitive click vs pan drag). */
   contextPress: { x: number; y: number; time?: number } | null;
-  /** Overlay objects grouped by tag; each new object replaces the old one. */
   previews: Map<string, THREE.Object3D>;
-  /** Hovered/selected face & edge highlight overlays. */
   hoverOverlay: THREE.Mesh | null;
   selOverlay: THREE.Mesh | null;
   hoverEdgeOverlay: THREE.LineSegments | null;
@@ -159,8 +154,6 @@ export function Viewport() {
     </div>
   );
 }
-
-// ------------------------------------------------------------------ setup
 
 function themeToPalette(p: ViewportPalette): ViewPalette {
   const accent = new THREE.Color(p.accent600);
@@ -225,19 +218,10 @@ function snapTo125Series(val: number): number {
   return Math.round(step * 10000) / 10000;
 }
 
-/**
- * Computes an adaptive grid step based on the user's base grid size (settings.grid_size)
- * and camera zoom level (distance to orbit target).
- *
- * At standard viewing distance (~275 - 1100), the step equals baseGrid exactly.
- * When zooming in close or far out, it dynamically scales along the 1-2-5 series
- * so grid subdivisions remain clear, readable, and perfectly proportioned.
- */
 function computeAdaptiveGridStep(baseGrid: number, dist: number, _fov?: number): number {
   const base = baseGrid > 0 && Number.isFinite(baseGrid) ? baseGrid : 2;
   if (dist <= 0 || !Number.isFinite(dist)) return base;
   const ratio = dist / 550;
-  // Comfortable deadband around normal framing where the grid strictly matches the user's setting
   if (ratio >= 0.5 && ratio <= 2.0) {
     return base;
   }
@@ -269,18 +253,11 @@ function updateAdaptiveGrid(ref: ViewportRefs, step: number): void {
   ref.needsRender = true;
 }
 
-/**
- * Builds infinite X, Y, and Z axis reference lines extending across the world
- * ([-100,000, +100,000] units). Solid vibrant color along positive axes
- * (+X Red, +Y Green, +Z Blue) and translucent dashed/soft color along negative axes,
- * providing immediate 3D spatial orientation at all camera distances and angles.
- */
 function makeInfiniteAxes(): THREE.Group {
   const group = new THREE.Group();
   group.name = "infinite-axes";
   const extent = 250000;
 
-  // X axis (Red): +X vibrant, -X subtle
   const xPosGeo = new THREE.BufferGeometry().setAttribute(
     "position",
     new THREE.Float32BufferAttribute([0, 0, 0, extent, 0, 0], 3),
@@ -310,7 +287,6 @@ function makeInfiniteAxes(): THREE.Group {
   group.add(xPosLine);
   group.add(xNegLine);
 
-  // Y axis (Green): +Y vibrant, -Y subtle
   const yPosGeo = new THREE.BufferGeometry().setAttribute(
     "position",
     new THREE.Float32BufferAttribute([0, 0, 0, 0, extent, 0], 3),
@@ -340,7 +316,6 @@ function makeInfiniteAxes(): THREE.Group {
   group.add(yPosLine);
   group.add(yNegLine);
 
-  // Z axis (Blue): +Z vibrant, -Z subtle
   const zPosGeo = new THREE.BufferGeometry().setAttribute(
     "position",
     new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, extent], 3),
@@ -370,7 +345,7 @@ function makeInfiniteAxes(): THREE.Group {
   group.add(zPosLine);
   group.add(zNegLine);
 
-  group.position.y = 0.02; // Small vertical offset so ground plane does not z-fight
+  group.position.y = 0.02;
   return group;
 }
 
@@ -644,7 +619,6 @@ function startLoop(ref: ViewportRefs): () => void {
       }
     }
 
-    // Animate any newly-spawned entities.
     if (ref.spawningObjects.size > 0) {
       for (const obj of ref.spawningObjects) {
         if (applySpawnScale(obj, now)) {
@@ -673,7 +647,6 @@ function startLoop(ref: ViewportRefs): () => void {
         link.href = url;
         link.click();
       } catch {
-        // capture unsupported on this renderer config
       }
     }
     if (pendingThumbResolve) {
@@ -696,7 +669,6 @@ function startLoop(ref: ViewportRefs): () => void {
   };
 }
 
-/** Downscaled PNG of the just-rendered frame, for project card thumbnails. */
 function thumbnailDataUrl(renderer: THREE.WebGLRenderer): string | null {
   const src = renderer.domElement;
   if (!src.width || !src.height) return null;
@@ -711,7 +683,6 @@ function thumbnailDataUrl(renderer: THREE.WebGLRenderer): string | null {
   return canvas.toDataURL("image/png");
 }
 
-/** Shortest-arc rotation between two view directions. */
 function slerpDir(from: THREE.Vector3, to: THREE.Vector3, k: number): THREE.Vector3 {
   const out = from.clone();
   const dot = Math.max(-1, Math.min(1, from.dot(to)));
@@ -719,16 +690,13 @@ function slerpDir(from: THREE.Vector3, to: THREE.Vector3, k: number): THREE.Vect
   if (angle < 1e-4) return out.lerp(to, k).normalize();
   const axis = new THREE.Vector3().crossVectors(from, to).normalize();
   out.applyAxisAngle(axis, angle * k);
-  // Guard against drift making the direction non-normalized.
   if (out.lengthSq() < 0.9) out.copy(to);
   return out.normalize();
 }
 
-/** Fly the camera to look straight at the given world plane normal, centered on the workplane or selection. */
 function focusPlane(ref: ViewportRefs, normal: THREE.Vector3): void {
   const dirTo = normal.clone().normalize();
   if (Math.abs(dirTo.y) > 0.9999) {
-    // Keep OrbitControls happy: nudge along +Z/-Z so +X stays horizontal (right).
     dirTo.set(0, dirTo.y > 0 ? 1 : -1, dirTo.y > 0 ? 0.0008 : -0.0008).normalize();
   }
   const st = useArcStore.getState();
@@ -757,8 +725,6 @@ function focusPlane(ref: ViewportRefs, normal: THREE.Vector3): void {
   };
 }
 
-// -------------------------------------------------------------- theme sync
-
 function applyTheme(ref: ViewportRefs, palette: ViewportPalette): void {
   ref.palette = themeToPalette(palette);
   ref.sceneRoot.background = ref.palette.bg;
@@ -781,8 +747,6 @@ function applyTheme(ref: ViewportRefs, palette: ViewportPalette): void {
   ref.gizmo.applyTheme(palette);
   ref.needsRender = true;
 }
-
-// -------------------------------------------------------------- scene sync
 
 function hoverObjKey(hoverObj: { entityId?: string; kind?: string; face?: number | null; edge?: string | null } | null): string {
   if (!hoverObj) return "";
@@ -842,7 +806,6 @@ function syncSceneToThree(ref: ViewportRefs): void {
     ref.overlayKey = "";
     ref.renderer.shadowMap.needsUpdate = true;
     ref.needsRender = true;
-    // A face/edge ref on an entity that is no longer selected is stale.
     const st = useArcStore.getState();
     const faceKept = st.selFace && scene?.selection.includes(st.selFace.entityId);
     const edgeKept = st.selEdge && scene?.selection.includes(st.selEdge.entityId);
@@ -853,7 +816,6 @@ function syncSceneToThree(ref: ViewportRefs): void {
     }
     updateGizmoAttachment(ref);
   } else if (hoverChanged && scene) {
-    // Targeted update: only re-present the entities whose hover changed.
     const layers = new Map(
       scene.layers.map(
         (l: LayerData): [string, LayerData] => [l.id, l],
@@ -905,7 +867,6 @@ function syncSceneToThree(ref: ViewportRefs): void {
       const o = new THREE.Vector3(...state.sketchPlaneOrigin);
       const basis = computePlaneBasis(n, o);
       ref.gridNode.quaternion.copy(basis.quat);
-      // Elevate grid slightly along normal (+0.03) so it never z-fights with solid face triangles
       ref.gridNode.position.copy(basis.origin).addScaledVector(basis.normal, 0.03);
     } else {
       ref.gridNode.quaternion.identity();
@@ -929,7 +890,6 @@ function syncSceneToThree(ref: ViewportRefs): void {
   }
 }
 
-/** Replace the hovered/selected face & edge highlight overlays. */
 function updateOverlays(ref: ViewportRefs): void {
   const state = useArcStore.getState();
   const scene = state.scene;
@@ -1089,7 +1049,6 @@ function updateGizmoAttachment(ref: ViewportRefs): void {
   ref.tc.getHelper().visible = true;
 }
 
-/** Commit the transform the gizmo left on the attached object back to the store. */
 function writeBackGizmo(ref: ViewportRefs): void {
   const obj = ref.tc.object as THREE.Object3D | null;
   const docId = activeDoc();
@@ -1165,7 +1124,6 @@ function makeDimensionBadge(text: string): THREE.Sprite {
 }
 
 function buildClosedSketchFill(lineData: number[], entityId: string, color: THREE.Color): THREE.Mesh | null {
-  // lineData is segment pairs: [x0,y0,z0, x1,y1,z1, x1,y1,z1, x2,y2,z2, ...]
   if (lineData.length < 18) return null;
   const nSegs = Math.floor(lineData.length / 6);
   const fx = lineData[0];
@@ -1191,7 +1149,6 @@ function buildClosedSketchFill(lineData: number[], entityId: string, color: THRE
   }
   if (pts3D.length < 3) return null;
 
-  // Compute plane normal via Newell's method so horizontal, vertical, and angled faces all work
   const normal = new THREE.Vector3();
   for (let i = 0; i < pts3D.length; i++) {
     const cur = pts3D[i];
@@ -1345,7 +1302,6 @@ function present(
 ): void {
   const layer = layers.get(entity.layer);
   const selected = scene.selection.includes(entity.id);
-  // A face/edge hover highlights the subreference only, not the whole entity.
   const st = useArcStore.getState();
   const subHover =
     st.hoverObj !== null && st.hoverObj.entityId === entity.id && st.hoverObj.kind !== "entity";
@@ -1356,7 +1312,6 @@ function present(
   const material = MATERIALS.find((m) => m.id === entity.material) ?? null;
   const displayMode = st.displayMode;
 
-  // Cheap diff: skip material/transform churn when nothing changed.
   const pos = entity.transform.position;
   const rot = entity.transform.rotation;
   const scl = entity.transform.scale;
@@ -1415,8 +1370,6 @@ function present(
     scl: [...scl] as [number, number, number],
   };
 
-  // While the gizmo drags this object, the object owns its transform; the
-  // write-back on drag end brings the store back in sync.
   const gizmoHeld = ref.gizmoDragging && ref.tc.object === obj;
   if (!gizmoHeld) {
     obj.userData.realPosition = [...entity.transform.position] as [number, number, number];
@@ -1481,11 +1434,6 @@ function present(
   }
 }
 
-/**
- * Rises newly-spawned constructs up along their normal into their resting position,
- * growing upward from their base footprint instead of popping out radially from the center.
- * Returns true when the animation is complete.
- */
 function applySpawnScale(obj: THREE.Object3D, now: number): boolean {
   const spawnAt = obj.userData.spawnAt as number | undefined;
   if (spawnAt === undefined) return true;
@@ -1507,17 +1455,13 @@ function applySpawnScale(obj: THREE.Object3D, now: number): boolean {
     return true;
   }
 
-  // Smooth ease-out with a subtle, tactile settling into place (c1 = 0.3)
   const c1 = 0.3;
   const c3 = c1 + 1;
   const k = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 
-  // Vertical rise progression (starts near 0, reaches 1 at t = 1)
   const ky = Math.max(0.01, k);
-  // Horizontal footprint maintains cross-section (starts at 0.88, smoothly fills to 1.0)
   const kxz = 0.88 + 0.12 * (1 - Math.pow(1 - t, 2));
 
-  // Determine height and local bottom from bounding box
   const geom = (obj as THREE.Mesh | THREE.Line).geometry;
   if (geom && !geom.boundingBox) {
     geom.computeBoundingBox();
@@ -1530,11 +1474,9 @@ function applySpawnScale(obj: THREE.Object3D, now: number): boolean {
     const height = Math.abs(rawMaxY - rawMinY) * realScale[1];
     const minY = rawMinY * realScale[1];
 
-    // Local UP axis rotated by the entity's orientation (so it rises cleanly out of any face or ground)
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(obj.quaternion);
 
     if (height > 0.5) {
-      // 3D construct: anchor the bottom and rise upward into full height
       const riseDist = Math.min(8, Math.max(2, height * 0.22));
       const riseOffset = -riseDist * Math.pow(1 - t, 2);
       const shift = minY * (1 - ky) + riseOffset;
@@ -1545,7 +1487,6 @@ function applySpawnScale(obj: THREE.Object3D, now: number): boolean {
       );
       obj.scale.set(realScale[0] * kxz, realScale[1] * ky, realScale[2] * kxz);
     } else {
-      // Thin / 2D construct: rise up into the plane
       const riseOffset = -4 * Math.pow(1 - t, 2);
       obj.position.set(
         realPos[0] + up.x * riseOffset,
@@ -1556,7 +1497,6 @@ function applySpawnScale(obj: THREE.Object3D, now: number): boolean {
       obj.scale.set(realScale[0] * kPlanar, realScale[1] * kPlanar, realScale[2] * kPlanar);
     }
   } else {
-    // Fallback: general vertical rise
     const riseOffset = -6 * Math.pow(1 - t, 2);
     obj.position.set(realPos[0], realPos[1] + riseOffset, realPos[2]);
     obj.scale.set(realScale[0] * kxz, realScale[1] * ky, realScale[2] * kxz);
@@ -1575,7 +1515,6 @@ function layerVisible(layer: LayerData | undefined): boolean {
   return !(layer && !layer.visible);
 }
 
-// Shared scratch object to avoid per-entity allocations.
 const scratchColor = new THREE.Color();
 
 function entityColor(entity: EntityData, layers: Map<string, LayerData>): THREE.Color {
@@ -1598,8 +1537,6 @@ function disposeObject(obj: THREE.Object3D): void {
   });
 }
 
-// ------------------------------------------------------------- context menu
-
 function closeContextMenu(): void {
   useArcStore.getState().closeContextMenu();
 }
@@ -1609,10 +1546,8 @@ function openContextMenu(ref: ViewportRefs, hostX: number, hostY: number, items:
   useArcStore.getState().openContextMenu(hostX, hostY, items);
 }
 
-
 function onContextMenu(ref: ViewportRefs, event: MouseEvent): void {
   event.preventDefault();
-  // A right-drag was orbit/pan navigation, not a click: just suppress the menu.
   const press = ref.contextPress;
   ref.contextPress = null;
   if (press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6) return;
@@ -1620,7 +1555,6 @@ function onContextMenu(ref: ViewportRefs, event: MouseEvent): void {
   const store = useArcStore.getState();
   const handler = handlerFor(store.tool);
 
-  // Time-sensitive right-click (<350ms): if currently drafting, right-click acts as Enter (CADCraft/AutoCAD/SolveSpace style)!
   const elapsed = press?.time ? performance.now() - press.time : 0;
   if (elapsed < 350 && (store.drafting || handler?.hasActivity?.(ref.ctx))) {
     const handled = handler?.onEnter?.(ref.ctx);
@@ -1800,7 +1734,6 @@ function onContextMenu(ref: ViewportRefs, event: MouseEvent): void {
     return;
   }
 
-  // Empty canvas right click: Quick Creation & Navigation
   openContextMenu(ref, x, y, [
     {
       label: "New Sketch",
@@ -1847,8 +1780,6 @@ function onContextMenu(ref: ViewportRefs, event: MouseEvent): void {
     },
   ]);
 }
-
-// -------------------------------------------------------------- interaction
 
 function ndcPoint(event: PointerEvent | MouseEvent): { x: number; y: number } {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -1947,7 +1878,6 @@ function pickEdgeAt(
     if (!obj || !obj.visible) continue;
     const seg = pickEdgeScreen(entity, obj, ref.camera, mousePx, hostRect, bestScreenDist);
     if (!seg) continue;
-    // Reject back-facing edges that are occluded behind the hit front face.
     if (faceHit) {
       const edgeCamDist = seg.point.distanceTo(ref.camera.position);
       if (edgeCamDist > faceHit.distance + Math.max(3, faceHit.distance * 0.04)) {
@@ -1989,8 +1919,6 @@ function snapCoord(value: number, gridSize: number, enabled: boolean): number {
   return Math.abs(snapped) < 1e-10 ? 0 : Number(snapped.toFixed(6));
 }
 
-// --------------------------------------------------------------- marquee
-
 function startMarquee(ref: ViewportRefs, event: PointerEvent): void {
   const hostRect = ref.host.getBoundingClientRect();
   ref.marquee = {
@@ -2012,7 +1940,6 @@ function startMarquee(ref: ViewportRefs, event: PointerEvent): void {
   try {
     ref.renderer.domElement.setPointerCapture(event.pointerId);
   } catch {
-    // ignore
   }
 }
 
@@ -2023,7 +1950,7 @@ function moveMarquee(ref: ViewportRefs, event: PointerEvent): void {
   const hostRect = ref.host.getBoundingClientRect();
   const x = event.clientX - hostRect.left;
   const y = event.clientY - hostRect.top;
-  const isCrossing = x < marquee.x0; // Right-to-Left drag = Crossing selection
+  const isCrossing = x < marquee.x0;
   el.style.display = "block";
   el.style.left = `${Math.min(marquee.x0, x)}px`;
   el.style.top = `${Math.min(marquee.y0, y)}px`;
@@ -2054,7 +1981,6 @@ function finishMarquee(ref: ViewportRefs, event: PointerEvent): void {
   try {
     (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
   } catch {
-    // pointer may already be released
   }
   if (el === null) return;
   const hostRect = ref.host.getBoundingClientRect();
@@ -2066,7 +1992,6 @@ function finishMarquee(ref: ViewportRefs, event: PointerEvent): void {
   const x2 = Math.max(marquee.x0, rawEndX);
   const y2 = Math.max(marquee.y0, rawEndY);
 
-  // Tiny drag: plain click in empty space keeps the existing deselect behavior.
   if (x2 - x1 < 4 && y2 - y1 < 4) {
     if (!marquee.additive) void ipc.setSelection(activeDoc(), [], null);
     return;
@@ -2080,7 +2005,6 @@ function finishMarquee(ref: ViewportRefs, event: PointerEvent): void {
     if (!obj.visible) continue;
     _bbox.setFromObject(obj);
     if (_bbox.isEmpty()) continue;
-    // Skip anything behind the camera; projection is unreliable there.
     const center = _bbox.getCenter(new THREE.Vector3());
     const depth = center.clone().project(ref.camera);
     if (depth.z > 1 || depth.z < -1) continue;
@@ -2105,9 +2029,6 @@ function finishMarquee(ref: ViewportRefs, event: PointerEvent): void {
       if (sx > maxX) maxX = sx;
       if (sy > maxY) maxY = sy;
     }
-    // CAD selection semantics:
-    // Crossing (Right-to-Left): any intersection selects
-    // Window (Left-to-Right): must be strictly enclosed inside
     if (isCrossing) {
       if (maxX < x1 || minX > x2 || maxY < y1 || minY > y2) continue;
     } else {
@@ -2129,24 +2050,20 @@ function attachHandlers(ref: ViewportRefs): () => void {
     if (event.button === 2) {
       ref.contextPress = { x: event.clientX, y: event.clientY, time: performance.now() };
     }
-    // Trackpad navigation: Alt + Left Drag orbits the camera in 3D
     if (event.button === 0 && event.altKey) {
       ref.altOrbit = { lastX: event.clientX, lastY: event.clientY };
       try {
         (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
       } catch {
-        // ignore
       }
       return;
     }
     if (event.button !== 0) return;
-    // Check the 3D ViewCube gizmo first so clicks/drags on it navigate the camera.
     const w = ref.host.clientWidth;
     const h = ref.host.clientHeight;
     if (ref.gizmo.onPointerDown(event, w, h, ref.controls.target, ref.camera)) {
       return;
     }
-    // The move/rotate/scale gizmo owns its own pointer stream while hovered/dragging.
     if (ref.gizmoDragging || ref.tc.axis) {
       if (useArcStore.getState().hoverEntity) useArcStore.getState().setHoverEntity(null);
       return;
@@ -2155,7 +2072,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
     const consumed = handler?.onPointerDown?.(event, ctx) ?? false;
     syncDrafting(ref);
     if (!consumed && !handler) {
-      // No handler (should not happen): fall back to marquee selection.
       if (useArcStore.getState().scene) startMarquee(ref, event);
     }
   };
@@ -2202,7 +2118,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
       ) {
         ref.lastHoverAt = now;
         const point = ndcPoint(event);
-        // Single-pass face hit shared with edge occlusion test.
         const face = pickFaceAt(ref, point, store.scene);
         const edge = pickEdgeAt(ref, point, store.scene, 7, face);
         const prevHover = store.hoverObj;
@@ -2308,7 +2223,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
       try {
         (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
       } catch {
-        // ignore
       }
       return;
     }
@@ -2331,14 +2245,12 @@ function attachHandlers(ref: ViewportRefs): () => void {
       try {
         (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
       } catch {
-        // ignore
       }
     }
     if (ref.marquee) {
       try {
         (event.currentTarget as HTMLElement).releasePointerCapture(event.pointerId);
       } catch {
-        // ignore
       }
       cancelMarquee(ref);
     }
@@ -2398,7 +2310,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
   const wheel = (event: WheelEvent) => {
     ref.viewAnim = null;
 
-    // 1) Trackpad pinch-to-zoom (or Ctrl/Cmd + Wheel): Smooth zoom to cursor
     if (event.ctrlKey || event.metaKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -2407,7 +2318,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
       return;
     }
 
-    // 2) Shift + Wheel / Trackpad Scroll: Pan viewport
     if (event.shiftKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -2418,7 +2328,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
       return;
     }
 
-    // 3) Alt + Wheel / Trackpad Scroll: Orbit viewport
     if (event.altKey) {
       event.preventDefault();
       event.stopPropagation();
@@ -2430,7 +2339,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
       return;
     }
 
-    // 4) Pure horizontal swipe on trackpad: Pan horizontally
     if (Math.abs(event.deltaX) > Math.abs(event.deltaY) * 2.5 && Math.abs(event.deltaX) > 2) {
       event.preventDefault();
       event.stopPropagation();
@@ -2440,7 +2348,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
       return;
     }
 
-    // 5) Two-finger vertical scroll or mouse wheel: Zoom to cursor
     event.preventDefault();
     event.stopPropagation();
     const isTrackpad = event.deltaMode === 0 || !Number.isInteger(event.deltaY);
@@ -2489,7 +2396,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
       return;
     }
 
-    // Standard CAD Viewport Numpad / Alt+Digit shortcuts
     if (event.code === "Numpad1" || (event.altKey && event.code === "Digit1")) {
       event.preventDefault();
       focusPlane(ref, new THREE.Vector3(0, 0, 1));
@@ -2632,7 +2538,6 @@ function attachHandlers(ref: ViewportRefs): () => void {
   };
 }
 
-/** Keep the drafting flag in step with the active tool's pending input. */
 function syncDrafting(ref: ViewportRefs): void {
   const store = useArcStore.getState();
   const handler = handlerFor(store.tool);
@@ -2643,8 +2548,6 @@ function syncDrafting(ref: ViewportRefs): void {
 function activeDoc(): string {
   return useArcStore.getState().overview?.active ?? "";
 }
-
-// ---------------------------------------------------------------- tool ctx
 
 function makeToolContext(ref: ViewportRefs): ToolContext {
   const paletteInView = (): ViewPalette => ref.palette;
@@ -2743,7 +2646,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
       const unitsPerPx =
         (2 * Math.tan(THREE.MathUtils.degToRad(fov / 2)) * camDistance) /
         Math.max(100, hostRect.height);
-      // CAD standard 18-20 screen pixels snap aperture
       const endpointTolerance = Math.max(gridSize * 0.4, 20 * unitsPerPx);
       const tolerance = endpointTolerance * 0.55;
 
@@ -2775,14 +2677,13 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
                         ? 0xa855f7
                         : kind === "axis"
                           ? 0x38bdf8
-                          : 0x22d3ee); // endpoint / default cyan
+                          : 0x22d3ee);
 
         let markerGeo: THREE.BufferGeometry;
         let isLineSegments = false;
         const s = radius * 0.75;
 
         if (kind === "midpoint") {
-          // Triangle
           const pts = [
             new THREE.Vector3(0, s * 1.15, 0),
             new THREE.Vector3(-s, -s * 0.65, 0),
@@ -2791,7 +2692,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           ];
           markerGeo = new THREE.BufferGeometry().setFromPoints(pts);
         } else if (kind === "tangent") {
-          // Circle with horizontal tangent bar on top
           const pts: THREE.Vector3[] = [];
           const segs = 16;
           for (let i = 0; i <= segs; i++) {
@@ -2801,7 +2701,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           pts.push(new THREE.Vector3(-s, s * 0.5, 0), new THREE.Vector3(s, s * 0.5, 0));
           markerGeo = new THREE.BufferGeometry().setFromPoints(pts);
         } else if (kind === "intersection") {
-          // Cross 'X'
           const pts = [
             new THREE.Vector3(-s, -s, 0),
             new THREE.Vector3(s, s, 0),
@@ -2811,7 +2710,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           markerGeo = new THREE.BufferGeometry().setFromPoints(pts);
           isLineSegments = true;
         } else if (kind === "quadrant") {
-          // Diamond
           const pts = [
             new THREE.Vector3(0, s * 1.1, 0),
             new THREE.Vector3(s * 1.1, 0, 0),
@@ -2821,9 +2719,7 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           ];
           markerGeo = new THREE.BufferGeometry().setFromPoints(pts);
         } else if (kind === "axis") {
-          // Axis marker: diamond with center crosshair
           const pts = [
-            // Diamond
             new THREE.Vector3(0, s * 1.2, 0),
             new THREE.Vector3(s * 1.2, 0, 0),
             new THREE.Vector3(s * 1.2, 0, 0),
@@ -2832,7 +2728,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
             new THREE.Vector3(-s * 1.2, 0, 0),
             new THREE.Vector3(-s * 1.2, 0, 0),
             new THREE.Vector3(0, s * 1.2, 0),
-            // Center crosshair
             new THREE.Vector3(-s * 0.65, 0, 0),
             new THREE.Vector3(s * 0.65, 0, 0),
             new THREE.Vector3(0, -s * 0.65, 0),
@@ -2841,7 +2736,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           markerGeo = new THREE.BufferGeometry().setFromPoints(pts);
           isLineSegments = true;
         } else if (kind === "perpendicular") {
-          // Right-angle perpendicular symbol
           const pts = [
             new THREE.Vector3(-s, -s, 0),
             new THREE.Vector3(s, -s, 0),
@@ -2851,10 +2745,8 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           markerGeo = new THREE.BufferGeometry().setFromPoints(pts);
           isLineSegments = true;
         } else if (kind === "center" || kind === "origin") {
-          // Ring
           markerGeo = new THREE.RingGeometry(radius * 0.55, radius * 0.85, 24);
         } else {
-          // Endpoint: Square
           const pts = [
             new THREE.Vector3(-s, -s, 0),
             new THREE.Vector3(s, -s, 0),
@@ -2929,7 +2821,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
       }
 
       if (basis) {
-        // --- ADVANCED CAD SNAPPING ENGINE (CADCraft / SolveSpace / Shapr3D) ---
         const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(basis.normal, basis.origin);
         const ptOnPlane = plane.projectPoint(world, new THREE.Vector3());
         const delta = ptOnPlane.clone().sub(basis.origin);
@@ -2940,7 +2831,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
         let bestKind: SnapKind = "endpoint";
         let bestDist = endpointTolerance;
 
-        // Check active in-progress chain points (allows easy closing of loops & snapping to chain vertices)
         if (opts?.extraPoints && opts.extraPoints.length > 0) {
           for (const ep of opts.extraPoints) {
             const d = ep.distanceTo(ptOnPlane);
@@ -2952,14 +2842,12 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           }
         }
 
-        // 1. Check Sketch Plane Origin (0,0)
         if (Math.hypot(uCoord, vCoord) <= tolerance && Math.hypot(uCoord, vCoord) < bestDist) {
           bestDist = Math.hypot(uCoord, vCoord);
           bestPt = basis.origin.clone();
           bestKind = "origin";
         }
 
-        // 2. Check Geometry features: endpoints, midpoints, circle centers, quadrants, intersections
         const scene = useArcStore.getState().scene;
         const guidePoints: { u: number; v: number; pt: THREE.Vector3 }[] = [];
 
@@ -2981,7 +2869,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
             if (!obj || !obj.visible) continue;
             obj.updateMatrixWorld();
 
-            // Candidate entity center
             const center3D = new THREE.Vector3(...entity.transform.position);
             const centerDist = center3D.distanceTo(ptOnPlane);
             if (centerDist <= bestDist * 0.85) {
@@ -2994,7 +2881,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
             const cv = cRel.dot(basis.v);
             guidePoints.push({ u: cu, v: cv, pt: center3D });
 
-            // Check circle quadrants (top, bottom, left, right)
             const geom = entity.geometry as Record<string, unknown>;
             if (
               (geom.type === "circle_curve" || geom.type === "circle") &&
@@ -3068,7 +2954,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
             }
           }
 
-          // 3. Check segment-segment intersections (CADCraft / SolveSpace)
           if (planeSegments.length >= 2) {
             const maxSegs = Math.min(planeSegments.length, 60);
             for (let i = 0; i < maxSegs; i++) {
@@ -3094,7 +2979,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
             }
           }
 
-          // 4. Perpendicular Foot Snap when drafting from an anchor (CADCraft)
           if (opts?.anchor && !bestPt) {
             const ancDelta = opts.anchor.clone().sub(basis.origin);
             const ancU = ancDelta.dot(basis.u);
@@ -3113,7 +2997,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
             }
           }
 
-          // 4b. Tangent Snap to Circles/Arcs when drafting from an anchor
           if (opts?.anchor && !bestPt) {
             const ancDelta = opts.anchor.clone().sub(basis.origin);
             const ancU = ancDelta.dot(basis.u);
@@ -3155,7 +3038,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           return { point: bestPt, kind: bestKind };
         }
 
-        // 5. Polar Tracking / Magnetic Angle Snapping (CADCraft & AutoCAD style)
         if (opts?.anchor && opts.allowPolar !== false) {
           const ancDelta = opts.anchor.clone().sub(basis.origin);
           const ancU = ancDelta.dot(basis.u);
@@ -3185,10 +3067,8 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           }
         }
 
-        // 6. Shapr3D Inference Alignment Guidelines (horizontal & vertical extension lines)
         const alignTol = Math.max(tolerance * 1.3, gridSize * 0.35, 14 * unitsPerPx);
 
-        // Check alignment with sketch plane origin axes (U = 0 or V = 0)
         const nearUZero = Math.abs(uCoord) <= alignTol;
         const nearVZero = Math.abs(vCoord) <= alignTol;
 
@@ -3200,28 +3080,25 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
         }
 
         if (nearUZero) {
-          // Snapped to V axis (U = 0)
           const snappedV = snapCoord(vCoord, gridSize, snapEnabled);
           const axisPt = basis.origin.clone().addScaledVector(basis.v, snappedV);
           const pStart = basis.origin.clone().addScaledVector(basis.v, -1000);
           const pEnd = basis.origin.clone().addScaledVector(basis.v, 1000);
-          setGuideLine(pStart, pEnd, 0x22c55e); // Green V-axis
+          setGuideLine(pStart, pEnd, 0x22c55e);
           showSnapMarker(axisPt, "axis", 0x22c55e);
           return { point: axisPt, kind: "axis" };
         }
 
         if (nearVZero) {
-          // Snapped to U axis (V = 0)
           const snappedU = snapCoord(uCoord, gridSize, snapEnabled);
           const axisPt = basis.origin.clone().addScaledVector(basis.u, snappedU);
           const pStart = basis.origin.clone().addScaledVector(basis.u, -1000);
           const pEnd = basis.origin.clone().addScaledVector(basis.u, 1000);
-          setGuideLine(pStart, pEnd, 0xef4444); // Red U-axis
+          setGuideLine(pStart, pEnd, 0xef4444);
           showSnapMarker(axisPt, "axis", 0xef4444);
           return { point: axisPt, kind: "axis" };
         }
 
-        // Check alignment with any existing guidepoint
         if (snapEnabled) {
           for (const gp of guidePoints) {
             if (Math.abs(uCoord - gp.u) <= alignTol) {
@@ -3247,7 +3124,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
         }
         setGuideLine(null, null);
 
-        // 7. Snap coordinates to plane grid
         const snappedU = snapCoord(uCoord, gridSize, snapEnabled);
         const snappedV = snapCoord(vCoord, gridSize, snapEnabled);
         const snappedPt = basis.origin
@@ -3259,10 +3135,8 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
         return { point: snappedPt, kind: "grid" };
       }
 
-      // --- 3D VIEWPORT SNAPPING (when not in 2D sketch mode) ---
       const axisTol = Math.max(tolerance * 1.35, 14 * unitsPerPx, gridSize * 0.35);
 
-      // 1. Check true 3D Origin (0, 0, 0)
       const trueOrigin = new THREE.Vector3(0, 0, 0);
       if (world.distanceTo(trueOrigin) <= axisTol * 1.25) {
         setGuideLine(null, null);
@@ -3270,7 +3144,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
         return { point: trueOrigin, kind: "origin" };
       }
 
-      // 2. Check sketch & solid vertices, midpoints, and centers BEFORE axis lines!
       let best: THREE.Vector3 | null = null;
       let bestKind: SnapKind = "endpoint";
       let bestDist = endpointTolerance;
@@ -3285,7 +3158,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
           if (!obj || !obj.visible) continue;
           obj.updateMatrixWorld();
 
-          // Check entity center projected to active plane
           const centerPt = new THREE.Vector3(
             entity.transform.position[0],
             world.y,
@@ -3300,7 +3172,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
 
           const pts = entity.lines;
           if (!pts || pts.length < 3) continue;
-          // Segment endpoints & midpoints (pts are pairs of 3D vertices: 6 floats per segment)
           for (let i = 0; i + 5 < pts.length; i += 6) {
             vA.set(pts[i], pts[i + 1], pts[i + 2]).applyMatrix4(obj.matrixWorld);
             vB.set(pts[i + 3], pts[i + 4], pts[i + 5]).applyMatrix4(obj.matrixWorld);
@@ -3316,7 +3187,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
               best = vB.clone();
               bestKind = "endpoint";
             }
-            // Midpoint of segment
             mid.copy(vA).add(vB).multiplyScalar(0.5);
             const dMid = mid.distanceTo(world);
             if (dMid <= bestDist * 0.9) {
@@ -3334,14 +3204,11 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
         return { point: best, kind: bestKind };
       }
 
-      // 3. Primary 3D Axes Snapping (X, Y, Z axes)
       const distToXAxis = Math.hypot(world.y, world.z);
       const distToYAxis = Math.hypot(world.x, world.z);
       const distToZAxis = Math.hypot(world.x, world.y);
 
-      // Determine if cursor is closest to X, Y, or Z axis
       if (distToYAxis <= axisTol && distToYAxis <= distToXAxis && distToYAxis <= distToZAxis) {
-        // Y-axis (vertical green)
         const snappedY = snapCoord(world.y, gridSize, snapEnabled);
         const pt = new THREE.Vector3(0, snappedY, 0);
         setGuideLine(new THREE.Vector3(0, -1000, 0), new THREE.Vector3(0, 1000, 0), 0x22c55e);
@@ -3350,7 +3217,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
       }
 
       if (distToXAxis <= axisTol && distToXAxis <= distToZAxis) {
-        // X-axis (red)
         const snappedX = snapCoord(world.x, gridSize, snapEnabled);
         const pt = new THREE.Vector3(snappedX, 0, 0);
         setGuideLine(new THREE.Vector3(-1000, 0, 0), new THREE.Vector3(1000, 0, 0), 0xef4444);
@@ -3359,7 +3225,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
       }
 
       if (distToZAxis <= axisTol) {
-        // Z-axis (blue)
         const snappedZ = snapCoord(world.z, gridSize, snapEnabled);
         const pt = new THREE.Vector3(0, 0, snappedZ);
         setGuideLine(new THREE.Vector3(0, 0, -1000), new THREE.Vector3(0, 0, 1000), 0x3b82f6);
@@ -3367,7 +3232,6 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
         return { point: pt, kind: "axis" };
       }
 
-      // 4. Ground / Horizontal Plane Axes Lines (when drafting at a specific plane height, e.g. Y = world.y)
       if (Math.abs(world.z) <= axisTol) {
         const snappedX = snapCoord(world.x, gridSize, snapEnabled);
         const snappedY = snapCoord(world.y, gridSize, snapEnabled);
@@ -3540,21 +3404,16 @@ function makeToolContext(ref: ViewportRefs): ToolContext {
       try {
         ref.renderer.domElement.setPointerCapture(event.pointerId);
       } catch {
-        // ignore
       }
     },
     releasePointer(event) {
       try {
         ref.renderer.domElement.releasePointerCapture(event.pointerId);
       } catch {
-        // ignore
       }
     },
   };
 }
-
-
-// ------------------------------------------------------------------- camera
 
 const _bbox = new THREE.Box3();
 
@@ -3588,7 +3447,6 @@ export function fitEntities(ref: ViewportRefs, ids: string[]): void {
   flyCamera(ref, posTo, center, 380);
 }
 
-/** Fly the camera position and orbit target smoothly. */
 function flyCamera(ref: ViewportRefs, posTo: THREE.Vector3, targetTo: THREE.Vector3, duration: number): void {
   ref.viewAnim = {
     start: performance.now(),
@@ -3599,8 +3457,6 @@ function flyCamera(ref: ViewportRefs, posTo: THREE.Vector3, targetTo: THREE.Vect
     targetTo,
   };
 }
-
-// ------------------------------------------------------------------ dispose
 
 function disposeViewport(ref: ViewportRefs): void {
   ref.disposed = true;
