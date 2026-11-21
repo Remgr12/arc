@@ -2,11 +2,6 @@ import { useEffect, useRef } from "react";
 import { useArcStore } from "../lib/store";
 import { cn } from "./ui";
 
-// ---------------------------------------------------------------------------
-// React-rendered context menu. The viewport pushes items + host-relative
-// coordinates into the store; dismissal is one-shot pointerdown outside.
-// ---------------------------------------------------------------------------
-
 export function ContextMenu() {
   const menu = useArcStore((s) => s.contextMenu);
   const close = useArcStore((s) => s.closeContextMenu);

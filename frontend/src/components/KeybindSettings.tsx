@@ -11,11 +11,6 @@ import {
 import { uiCapture } from "../lib/uiCapture";
 import { cn } from "./ui";
 
-// --------------------------------------------------------------------------
-// Keyboard section of the settings dialog: switch between profiles, create
-// and manage custom ones, and edit every binding by capturing keystrokes.
-// --------------------------------------------------------------------------
-
 export function KeybindSettings() {
   const profiles = useKeybindStore((s) => s.profiles);
   const activeId = useKeybindStore((s) => s.activeId);
@@ -202,7 +197,7 @@ function CaptureRow({
         return;
       }
       const binding = eventBinding(e);
-      if (!binding) return; // bare modifier: keep listening
+      if (!binding) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       onCommit(binding);

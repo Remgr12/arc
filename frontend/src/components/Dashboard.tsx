@@ -108,7 +108,6 @@ function saveMetaMap(map: Record<string, ProjectMeta>): void {
   try {
     localStorage.setItem(META_STORAGE_KEY, JSON.stringify(map));
   } catch {
-    // ignore
   }
 }
 
@@ -140,14 +139,12 @@ export function Dashboard() {
   const [opening, setOpening] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Sync with cached projects if available and state is empty
   useEffect(() => {
     if (cachedProjects.length > 0 && projects.length === 0) {
       setProjects(cachedProjects);
     }
   }, [cachedProjects, projects.length]);
 
-  // Editing category and tags for a project
   const [editingMeta, setEditingMeta] = useState<{
     path: string;
     name: string;
@@ -211,7 +208,6 @@ export function Dashboard() {
 
   useEffect(() => refresh(), [refresh]);
 
-  // Compute category counts for sidebar
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of projects) {
@@ -221,7 +217,6 @@ export function Dashboard() {
     return counts;
   }, [projects, metaMap]);
 
-  // Compute popular tags for sidebar
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of projects) {
@@ -1062,7 +1057,6 @@ export function Dashboard() {
         </main>
       </div>
 
-      {/* New Project Modal */}
       <Modal
         open={naming !== null}
         onClose={() => !saving && setNaming(null)}
@@ -1091,7 +1085,6 @@ export function Dashboard() {
         </div>
       </Modal>
 
-      {/* Edit Category & Tags Modal */}
       <Modal
         open={editingMeta !== null}
         onClose={() => setEditingMeta(null)}
@@ -1105,7 +1098,6 @@ export function Dashboard() {
               <strong className="text-base-900 font-medium">{editingMeta.name}</strong>
             </div>
 
-            {/* Category selection */}
             <div className="flex flex-col gap-2">
               <label className="font-semibold text-base-700">Category</label>
               <div className="flex flex-wrap gap-1.5">
@@ -1152,7 +1144,6 @@ export function Dashboard() {
               />
             </div>
 
-            {/* Tags editing */}
             <div className="flex flex-col gap-2">
               <label className="font-semibold text-base-700">Tags</label>
               <div className="flex flex-wrap items-center gap-1.5 min-h-[38px] rounded-lg border border-base-300 bg-base-50 p-2">
@@ -1205,7 +1196,6 @@ export function Dashboard() {
               </span>
             </div>
 
-            {/* Modal actions */}
             <div className="mt-2 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setEditingMeta(null)}>
                 Cancel
@@ -1218,7 +1208,6 @@ export function Dashboard() {
         )}
       </Modal>
 
-      {/* Delete Project Confirmation Modal */}
       <Modal
         open={deletingProject !== null}
         onClose={() => !deleting && setDeletingProject(null)}

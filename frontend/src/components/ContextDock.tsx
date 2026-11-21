@@ -26,12 +26,6 @@ import type { EntityData, ToolId, Geometry } from "../lib/types";
 import { cn, Tip } from "./ui";
 import type { ReactNode } from "react";
 
-// ---------------------------------------------------------------------------
-// Contextual action dock that appears next to the tool rail ONLY when an
-// entity, face, edge, sketch profile, or multi-selection is active.
-// Avoids duplicating the base ToolRail when nothing is selected.
-// ---------------------------------------------------------------------------
-
 interface DockItem {
   key: string;
   label: string;

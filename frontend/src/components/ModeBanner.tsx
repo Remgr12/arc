@@ -119,7 +119,6 @@ export function ModeBanner() {
         </div>
       )}
 
-      {/* Compact section view slider */}
       {sectionView && (
         <div className="anim-slide-down pointer-events-auto flex items-center gap-2 rounded-full border border-base-300 bg-base-100 px-3.5 py-1.5 shadow-md">
           <Slice size={13} className="text-accent-500 shrink-0" />
