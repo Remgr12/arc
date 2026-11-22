@@ -127,7 +127,6 @@ export function TopBar({ children }: { children?: ReactNode }) {
       const { getCurrentWindow } = await import("@tauri-apps/api/window");
       await getCurrentWindow().toggleMaximize();
     } catch {
-      // ignore in preview/unsupported environments
     }
   };
 
@@ -310,14 +309,12 @@ export function TopBar({ children }: { children?: ReactNode }) {
         <span className="truncate">{view === "dashboard" ? "Projects" : docTitle}</span>
       </div>
 
-      {/* Draggable spacer right of title */}
       <div
         data-tauri-drag-region
         onDoubleClick={handleToggleMaximize}
         className="flex-1 h-full min-w-4 cursor-default"
       />
 
-      {/* Right actions */}
       <div className="flex h-full items-center gap-1.5">
         {view === "dashboard" ? (
           <>
@@ -382,7 +379,6 @@ export function TopBar({ children }: { children?: ReactNode }) {
           </>
         )}
 
-        {/* Windows and Linux window controls on the right */}
         {effectiveStyle !== "macos" && (
           <>
             <div className="h-4 w-px bg-base-200 mx-1" />

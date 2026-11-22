@@ -38,7 +38,6 @@ const AXIS = [
   { label: "Z", color: "text-[#5a94e5]" },
 ];
 
-/** Three number fields with dedicated axis badges so numbers never collide with X/Y/Z. */
 function AxisFields({
   values,
   onCommit,
@@ -74,7 +73,6 @@ function AxisFields({
   );
 }
 
-/** Right panel: properties of the primary selected entity, plus Feature Tree and Assembly Mates. */
 export function PropertiesPanel() {
   const [tab, setTab] = useState<"props" | "features" | "assembly">("props");
   const overview = useArcStore((s) => s.overview) as any;
@@ -87,7 +85,6 @@ export function PropertiesPanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-base-50">
-      {/* Tab Switcher Header */}
       <div className="flex h-10 shrink-0 items-center justify-between border-b border-base-200 bg-base-100/90 px-2">
         <div className="flex items-center gap-1">
           <button
@@ -145,7 +142,6 @@ export function PropertiesPanel() {
         )}
       </div>
 
-      {/* Tab Body */}
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 pb-3.5">
         {tab === "props" && (
           entity ? (
@@ -650,7 +646,6 @@ function validPoints(v: unknown): boolean {
   );
 }
 
-/** Sentence-case label for a snake_case geometry key. */
 function humanize(key: string): string {
   const words = key.replace(/_/g, " ");
   return words.charAt(0).toUpperCase() + words.slice(1);

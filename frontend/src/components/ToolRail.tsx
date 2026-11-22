@@ -49,10 +49,6 @@ interface ShaprRowProps {
   onClick: () => void;
 }
 
-/**
- * Shapr3D-style dock row: a 34×34 icon button on the left + a floating dark
- * translucent label pill right next to it.
- */
 function ShaprRow({
   icon,
   label,
@@ -248,7 +244,6 @@ export function ToolRail() {
       aria-label="Workspace Tools"
       className="pointer-events-none absolute bottom-3 left-3 top-3 z-30 flex flex-col justify-between gap-2"
     >
-      {/* Top: Project & Items sidebar toggle (Shapr3D top-left) */}
       <div className="flex flex-col gap-1.5">
         <ShaprRow
           icon={<FolderKanban size={15} strokeWidth={1.75} />}
@@ -264,7 +259,6 @@ export function ToolRail() {
         />
       </div>
 
-      {/* Middle: Dynamic Shapr3D Mode / Selection / Category Dock */}
       <div className="no-scrollbar flex min-h-0 flex-col gap-1.5 overflow-y-auto py-1 pr-1">
         <ShaprRow
           icon={<Search size={15} strokeWidth={1.75} />}
@@ -295,7 +289,6 @@ export function ToolRail() {
             )}
           </>
         ) : selection.length > 0 ? (
-          /* ---- CONTEXTUAL SELECTION DOCK (Screenshots 192418 / 192434 / 192501) ---- */
           <>
             <ShaprRow
               icon={<X size={15} strokeWidth={1.9} />}
@@ -542,7 +535,6 @@ export function ToolRail() {
             />
           </>
         ) : (
-          /* ---- DEFAULT 3D MODELING DOCK (Screenshot 192241.PNG) ---- */
           <>
             <ShaprRow
               icon={<PencilRuler size={15} strokeWidth={1.75} />}
@@ -645,7 +637,6 @@ export function ToolRail() {
         )}
       </div>
 
-      {/* Bottom: Isolate, Section View, Measure (Shapr3D bottom-left) */}
       <div className="flex flex-col gap-1.5">
         {selection.length > 0 && (
           <ShaprRow
