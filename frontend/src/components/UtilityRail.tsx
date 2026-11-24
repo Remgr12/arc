@@ -115,6 +115,8 @@ export function UtilityRail() {
         <button
           type="button"
           onClick={toggleSnap}
+          aria-label={snapOn ? "Disable snapping" : "Enable snapping"}
+          aria-pressed={snapOn}
           title={snapOn ? "Snap ON (click to disable)" : "Snap OFF (click to enable)"}
           className={cn(
             "flex h-8.5 w-8.5 items-center justify-center rounded-xl transition-colors",
@@ -129,6 +131,7 @@ export function UtilityRail() {
         <button
           type="button"
           onClick={cycleGridSize}
+          aria-label={`Grid scale: ${gridSize} ${unit} (click to cycle)`}
           title="Grid scale (click to cycle 1 / 2 / 5 / 10)"
           className="flex h-9 w-8.5 flex-col items-center justify-center rounded-xl border border-base-300 bg-base-200/80 leading-none text-base-800 transition-colors hover:border-accent-500/60 hover:text-accent-500"
         >
@@ -143,6 +146,8 @@ export function UtilityRail() {
         <button
           type="button"
           onClick={toggleGrid}
+          aria-label={gridOn ? "Hide grid and axes" : "Show grid and axes"}
+          aria-pressed={gridOn}
           title={gridOn ? "Grid & Axes visible" : "Grid & Axes hidden"}
           className={cn(
             "flex h-8.5 w-8.5 items-center justify-center rounded-xl transition-colors",

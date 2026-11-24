@@ -65,7 +65,12 @@ export function Onboarding() {
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-base-50">
-      <div className="flex w-[620px] flex-col overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Workspace Setup"
+        className="flex w-[620px] flex-col overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-2xl"
+      >
         <div className="flex items-center border-b border-base-300 px-6 py-4">
           <span className="text-[16px] font-semibold text-base-800">
             Workspace Setup
@@ -92,7 +97,7 @@ export function Onboarding() {
                   className={cn(
                     "flex h-4 w-4 items-center justify-center rounded-full border text-[10px]",
                     index < step
-                      ? "border-accent-600 bg-accent-600 text-white"
+                      ? "border-accent-600 bg-accent-600 text-accent-fg"
                       : index === step
                         ? "border-accent-600"
                         : "border-base-500",

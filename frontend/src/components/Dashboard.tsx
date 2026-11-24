@@ -951,7 +951,15 @@ export function Dashboard() {
                 {filteredAndSorted.map((project) => (
                   <div
                     key={project.path}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => void openProject(project)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        void openProject(project);
+                      }
+                    }}
                     className={cn(
                       "group flex h-11 w-full items-center px-4 text-left text-[12.5px] transition-colors hover:bg-base-200/70 cursor-pointer",
                       opening === project.path && "opacity-50 pointer-events-none",
@@ -964,7 +972,8 @@ export function Dashboard() {
                       </span>
                     </span>
                     <span className="w-36 shrink-0 min-w-0 pr-2">
-                      <span
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setSelectedCategory(
@@ -984,12 +993,13 @@ export function Dashboard() {
                           )}
                         />
                         <span className="truncate">{project.category}</span>
-                      </span>
+                      </button>
                     </span>
                     <span className="w-48 shrink-0 flex flex-wrap items-center gap-1.5 overflow-hidden pr-2">
                       {project.tags.slice(0, 3).map((tag) => (
-                        <span
+                        <button
                           key={tag}
+                          type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedTag(selectedTag === tag ? null : tag);
@@ -999,7 +1009,7 @@ export function Dashboard() {
                         >
                           <span className="text-base-400 shrink-0">#</span>
                           <span className="truncate">{tag}</span>
-                        </span>
+                        </button>
                       ))}
                       {project.tags.length > 3 && (
                         <span className="text-[10px] font-medium text-base-400 shrink-0">

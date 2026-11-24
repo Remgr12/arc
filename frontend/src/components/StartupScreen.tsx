@@ -145,7 +145,12 @@ export function StartupScreen() {
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-base-50 backdrop-blur-sm">
-      <div className="flex h-[540px] w-[820px] overflow-hidden rounded-xl border border-base-200 bg-base-100 shadow-xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Projects"
+        className="flex h-[540px] w-[820px] overflow-hidden rounded-xl border border-base-200 bg-base-100 shadow-xl"
+      >
         <div className="flex w-[220px] shrink-0 flex-col border-r border-base-200 bg-base-50 p-4">
           <div className="flex flex-1 flex-col gap-2">
             <Button variant="primary" onClick={() => setNaming("")}>
