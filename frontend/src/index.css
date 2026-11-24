@@ -18,9 +18,10 @@
   --color-accent-600: oklch(0.58 0.18 200);
   --color-accent-700: oklch(0.48 0.16 200);
   --color-accent-800: oklch(0.38 0.13 200);
+  --color-accent-fg: #090d14;
 
-  --color-danger-500: oklch(0.65 0.21 25);
-  --color-danger-600: oklch(0.56 0.21 25);
+  --color-danger-500: #dc2626;
+  --color-danger-600: #b91c1c;
 
   --spacing: 0.25rem;
   --radius-sm: 4px;
@@ -198,4 +199,15 @@ textarea {
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

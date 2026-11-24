@@ -55,10 +55,10 @@ const DEEP_GRAPHITE: ThemeColors = {
   "base-200": "#232835",
   "base-300": "#2c3344",
   "base-400": "#3b455c",
-  "base-500": "#515e7d",
-  "base-600": "#7180a3",
-  "base-700": "#a2b0ce",
-  "base-800": "#dce4f2",
+  "base-500": "#7685a8",
+  "base-600": "#92a2c4",
+  "base-700": "#b4c1dc",
+  "base-800": "#e1e8f5",
   "accent-500": "#00e8ff",
   "accent-600": "#00b8d8",
   "accent-700": "#0089b2",
@@ -185,20 +185,25 @@ export function applyThemeCss(theme: Theme): void {
   }
   const light = isLightColor(theme.colors["base-50"]);
   const base900 = light ? "#090d14" : "#f4f7fb";
+  const accentFg = relativeLuminance(theme.colors["accent-500"]) > 0.18 ? "#090d14" : "#ffffff";
   const rule =
     THEME_COLOR_KEYS.map((key) => `${CS_VARS[key]}: ${theme.colors[key]};`).join(" ") +
-    ` --color-base-900: ${base900}; --color-danger-500: #ef4444; --color-danger-600: #dc2626;`;
+    ` --color-accent-400: ${theme.colors["accent-500"]}; --color-accent-fg: ${accentFg}; --color-base-900: ${base900}; --color-danger-500: #dc2626; --color-danger-600: #b91c1c;`;
   styleEl.textContent = `:root{${rule}}`;
 }
 
-export function isLightColor(hex: string): boolean {
+function relativeLuminance(hex: string): number {
   const c = normalizeColor(hex);
-  if (!c) return false;
+  if (!c) return 0;
   const r = parseInt(c.slice(1, 3), 16) / 255;
   const g = parseInt(c.slice(3, 5), 16) / 255;
   const b = parseInt(c.slice(5, 7), 16) / 255;
   const f = (v: number) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4));
-  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) > 0.5;
+  return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+}
+
+export function isLightColor(hex: string): boolean {
+  return relativeLuminance(hex) > 0.5;
 }
 
 interface ThemeState {
