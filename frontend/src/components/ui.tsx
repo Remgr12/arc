@@ -3,6 +3,7 @@ import { twMerge } from "tailwind-merge";
 import { X } from "lucide-react";
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -38,7 +39,7 @@ export function Button({
     default:
       "bg-base-200 text-base-700 border border-base-300 hover:bg-base-300 hover:text-base-800 shadow-sm",
     ghost: "bg-transparent text-base-600 hover:bg-base-200 hover:text-base-800",
-    primary: "bg-accent-500 text-white hover:bg-accent-600 shadow-sm hover:shadow",
+    primary: "bg-accent-500 text-accent-fg hover:bg-accent-600 shadow-sm hover:shadow",
     danger: "bg-danger-500 text-white hover:bg-danger-600 shadow-sm hover:shadow",
   };
   return (
@@ -60,6 +61,7 @@ export function IconButton({
   active,
   disabled,
   title,
+  ariaLabel,
   className,
   size = "md",
 }: {
@@ -68,6 +70,7 @@ export function IconButton({
   active?: boolean;
   disabled?: boolean;
   title?: string;
+  ariaLabel?: string;
   className?: string;
   size?: "sm" | "md";
 }) {
@@ -76,6 +79,8 @@ export function IconButton({
     <button
       type="button"
       title={title}
+      aria-label={ariaLabel ?? title}
+      aria-pressed={active !== undefined ? active : undefined}
       disabled={disabled}
       onClick={onClick}
       className={cn(
@@ -91,7 +96,11 @@ export function IconButton({
 }
 
 export function Tip({
+  label,
+  keys,
+  side = "top",
   children,
+  className,
 }: {
   label?: string;
   keys?: string;
@@ -99,7 +108,28 @@ export function Tip({
   children: ReactNode;
   className?: string;
 }) {
-  return <>{children}</>;
+  if (!label && !keys) return <>{children}</>;
+  const pos = {
+    top: "bottom-full left-1/2 -translate-x-1/2 mb-1.5",
+    bottom: "top-full left-1/2 -translate-x-1/2 mt-1.5",
+    right: "left-full top-1/2 -translate-y-1/2 ml-2",
+    left: "right-full top-1/2 -translate-y-1/2 mr-2",
+  }[side];
+  return (
+    <span className={cn("group/tip relative inline-flex", className)}>
+      {children}
+      <span
+        role="tooltip"
+        className={cn(
+          "pointer-events-none absolute z-50 flex items-center gap-1.5 whitespace-nowrap rounded-md border border-base-300 bg-base-100 px-2 py-1 text-[11px] font-medium text-base-800 opacity-0 shadow-lg transition-opacity duration-150 group-hover/tip:opacity-100 group-focus-within/tip:opacity-100",
+          pos,
+        )}
+      >
+        {label && <span>{label}</span>}
+        {keys && <Kbd>{keys}</Kbd>}
+      </span>
+    </span>
+  );
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
@@ -264,6 +294,7 @@ export function NumField({
         data-step={step}
         className={cn(
           "h-8 w-full min-w-0 rounded-lg border border-base-300 bg-base-100 px-3 text-right font-mono text-[12px] text-base-800 outline-none transition-all focus:border-accent-500 focus:ring-2 focus:ring-accent-500/20",
+          suffix && "pr-9",
           className,
         )}
       />
@@ -322,11 +353,12 @@ export function Segmented<T extends string>({
   className?: string;
 }) {
   return (
-    <div className={cn("inline-flex rounded-md border border-base-400 bg-base-200 p-0.5", className)}>
+    <div role="group" className={cn("inline-flex rounded-md border border-base-400 bg-base-200 p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
             "inline-flex h-5 items-center gap-1 rounded px-2 text-[11px] font-medium transition-colors",
@@ -375,15 +407,20 @@ export function Checkbox({
 export function Switch({
   checked,
   onChange,
+  ariaLabel,
   className,
 }: {
   checked: boolean;
   onChange: (checked: boolean) => void;
+  ariaLabel?: string;
   className?: string;
 }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-[16px] w-[28px] shrink-0 rounded-full border transition-colors",
@@ -471,8 +508,13 @@ export function Modal({
   children: ReactNode;
   width?: string;
 }) {
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     if (!open) return;
+    const prevFocus = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus();
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") {
         if (uiCapture.active) return;
@@ -481,7 +523,10 @@ export function Modal({
       }
     };
     window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      prevFocus?.focus?.();
+    };
   }, [open, onClose]);
   if (!open) return null;
   return (
@@ -492,13 +537,18 @@ export function Modal({
       }}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
         className={cn(
-          "anim-pop flex max-h-[82vh] max-w-[92vw] flex-col overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-2xl",
+          "anim-pop flex max-h-[82vh] max-w-[92vw] flex-col overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-2xl outline-none",
           width,
         )}
       >
         <div className="flex h-11 shrink-0 items-center justify-between border-b border-base-200 px-4">
-          <span className="text-[13px] font-semibold text-base-900">{title}</span>
+          <span id={titleId} className="text-[13px] font-semibold text-base-900">{title}</span>
           <IconButton icon={<X size={16} />} onClick={onClose} title="Close" size="sm" className="hover:bg-base-200" />
         </div>
         <div className="min-h-0 flex-1 overflow-auto p-4">{children}</div>
