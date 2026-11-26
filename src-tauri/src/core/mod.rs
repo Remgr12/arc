@@ -1,3 +1,10 @@
+//! app-core: the domain model of the arc application.
+//!
+//! Contains the entity model, parametric geometry payload definitions,
+//! document model with layers/selection/history, raycasting and
+//! persistence-friendly serialization types. Mesh generation and all
+//! solid geometry evaluation live in the `kernel` module.
+
 pub mod annotation;
 pub mod assembly;
 pub mod constraints;
@@ -16,6 +23,7 @@ pub use mesh::*;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// Unique identifier of an entity or layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct EntityId(pub Uuid);
@@ -43,6 +51,7 @@ impl Default for EntityId {
 }
 
 impl EntityId {
+    /// Short human-friendly prefix (first 8 chars) used for auto names.
     #[allow(dead_code)]
     pub fn short(&self) -> String {
         self.0.to_string()[..8].to_string()
@@ -55,6 +64,7 @@ impl std::fmt::Display for EntityId {
     }
 }
 
+/// RGBA color, components in 0..=1.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
 pub struct Color {
     pub r: f32,
@@ -98,10 +108,11 @@ impl Color {
     }
 }
 
+/// Troubleshooting-free linear transform: position + quaternion rotation + scale.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Transform {
     pub position: [f64; 3],
-    pub rotation: [f64; 4],
+    pub rotation: [f64; 4], // quaternion (x, y, z, w), normalized
     pub scale: [f64; 3],
 }
 
@@ -128,6 +139,7 @@ impl Transform {
         }
     }
 
+    /// Rotation quaternion from axis + angle in radians.
     pub fn from_axis_angle(axis: [f64; 3], angle: f64) -> Self {
         let n = (axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]).sqrt();
         if n == 0.0 {
@@ -141,6 +153,7 @@ impl Transform {
         }
     }
 
+    /// 4x4 world matrix (column-major list suitable for three.js).
     pub fn to_world_matrix(&self) -> Vec<f64> {
         let q = nalgebra::UnitQuaternion::from_quaternion(nalgebra::Quaternion::new(
             self.rotation[3],
@@ -168,6 +181,7 @@ impl Transform {
         out.to_vec()
     }
 
+    /// Inverse matrix as list (column-major).
     pub fn to_inverse_matrix(&self) -> [f64; 16] {
         let q = nalgebra::UnitQuaternion::from_quaternion(nalgebra::Quaternion::new(
             self.rotation[3],
@@ -196,6 +210,7 @@ impl Transform {
         out
     }
 
+    /// Transform world ray into local space.
     pub fn ray_to_local(&self, origin: [f64; 3], dir: [f64; 3]) -> ([f64; 3], [f64; 3]) {
         let inv = self.to_inverse_matrix();
         let apply = |p: [f64; 3], w: f64| -> [f64; 3] {
@@ -220,6 +235,7 @@ impl Transform {
         ]
     }
 
+    /// Transform direction (ignores translation, normalizes).
     pub fn transform_dir(&self, d: [f64; 3]) -> [f64; 3] {
         let m = self.to_world_matrix();
         let (x, y, z) = (d[0], d[1], d[2]);
@@ -237,6 +253,7 @@ impl Transform {
     }
 }
 
+/// World-space ray cast result.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct RayHit {
     pub entity_id: EntityId,

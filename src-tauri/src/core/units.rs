@@ -1,3 +1,5 @@
+//! Units of measurement.
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -24,6 +26,7 @@ pub enum AngleUnit {
     Radian,
 }
 
+/// Units configuration of a document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Units {
     pub system: UnitSystem,
@@ -46,6 +49,7 @@ impl Default for Units {
 }
 
 impl Units {
+    /// Suffix appended by the frontend when formatting lengths.
     #[allow(dead_code)]
     pub fn abbreviation(&self) -> &'static str {
         match self.length {

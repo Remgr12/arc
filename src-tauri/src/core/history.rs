@@ -1,3 +1,5 @@
+//! Snapshot-based undo/redo history.
+
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -20,6 +22,7 @@ pub struct HistoryEntry {
     pub after: Snapshot,
 }
 
+/// Depth-limited linear history.
 #[derive(Debug, Default)]
 pub struct History {
     entries: Vec<HistoryEntry>,
@@ -36,6 +39,7 @@ impl History {
         }
     }
 
+    /// Push a completed change. Must be called with before/after states.
     pub fn push(&mut self, label: String, before: Snapshot, after: Snapshot) {
         if self.position < self.entries.len() {
             self.entries.truncate(self.position);
@@ -108,6 +112,7 @@ impl History {
         self.entries.is_empty()
     }
 
+    /// Last applied label (current state description).
     #[allow(dead_code)]
     pub fn current_label(&self) -> Option<&str> {
         if self.position > 0 {
