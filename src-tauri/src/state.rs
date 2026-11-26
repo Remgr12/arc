@@ -21,12 +21,17 @@ pub struct Settings {
     #[serde(default)]
     pub auto_save: bool,
     pub enabled_plugins: Vec<String>,
+    /// Recently opened/saved document paths, most recent first.
     #[serde(default)]
     pub recent_files: Vec<String>,
+    /// Reopen the documents from `recent_files` on launch.
     #[serde(default)]
     pub reopen_last_session: bool,
+    /// Workspace folder the startup screen lists `*.arc` files from.
     #[serde(default)]
     pub workspace_dir: Option<String>,
+    /// Unix seconds of the last updater check; auto checks run at most
+    /// every 12 hours.
     #[serde(default)]
     pub updater_last_check: Option<i64>,
 }
@@ -50,6 +55,7 @@ impl Default for Settings {
     }
 }
 
+/// Move `path` to the front of the recently-used list, capped.
 pub fn remember_recent(settings: &mut Settings, path: &str) {
     settings.recent_files.retain(|p| p != path);
     settings.recent_files.insert(0, path.to_string());
@@ -65,6 +71,9 @@ pub struct PluginInfo {
     pub error: Option<String>,
 }
 
+/// Per-document constraint bookkeeping: the kernel solver plus a mapping
+/// from entity id strings to the solver's numeric entity handles (the
+/// kernel addresses entities by `u64`, documents by UUID string).
 #[derive(Debug, Default)]
 pub struct ConstraintDocState {
     pub system: ConstraintSystem,
@@ -73,6 +82,7 @@ pub struct ConstraintDocState {
 }
 
 impl ConstraintDocState {
+    /// Stable numeric handle for an entity id, allocating one on first use.
     pub fn handle(&mut self, entity_id: &str) -> u64 {
         if let Some(h) = self.entity_handles.get(entity_id) {
             return *h;
@@ -84,6 +94,7 @@ impl ConstraintDocState {
     }
 }
 
+/// Interior state shared with all commands.
 pub struct AppState {
     pub documents: HashMap<String, Document>,
     pub order: Vec<String>,
@@ -92,7 +103,9 @@ pub struct AppState {
     pub doc_paths: HashMap<String, PathBuf>,
     pub settings: Settings,
     pub settings_path: Option<PathBuf>,
+    /// Dimension annotations, kept outside `Document` (kernel type).
     pub annotations: HashMap<String, AnnotationRegistry>,
+    /// Constraint systems, kept outside `Document` (kernel type).
     pub constraints: HashMap<String, ConstraintDocState>,
 }
 
@@ -165,6 +178,7 @@ pub struct TransformUpdate {
     pub transform: crate::core::Transform,
 }
 
+/// Get a document mutably, recording a history entry labelled `label`.
 pub fn doc_mut(
     state: &SharedState,
     document_id: &str,
@@ -180,6 +194,7 @@ pub fn doc_mut(
     Ok(())
 }
 
+/// Read-only document access.
 pub fn doc_ref<T>(
     state: &SharedState,
     document_id: &str,
@@ -193,6 +208,7 @@ pub fn doc_ref<T>(
     Ok(f(doc))
 }
 
+/// Parse entity id safely.
 pub fn parse_ids(ids: &[String]) -> Result<Vec<EntityId>, String> {
     ids.iter()
         .map(|s| EntityId::parse(s).ok_or_else(|| format!("bad id {s}")))

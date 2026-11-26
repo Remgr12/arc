@@ -1,3 +1,6 @@
+//! Tauri command surface. All scene-mutating commands record undo history,
+//! and emit `arc://scene` so the webview stays in sync.
+
 use crate::core::annotation::{Annotation, AnnotationKind, DimensionGeometry};
 use crate::core::constraints::{
     Constraint, ConstraintExpression, ConstraintType, GeometryParameter,
@@ -5,15 +8,19 @@ use crate::core::constraints::{
 use crate::core::entity::CsgOperation;
 use crate::core::formats::{Format, TriangleSoup};
 use crate::core::sheetmetal::{FlatPattern, SheetMetalMaterial, SheetMetalPart};
-use crate::core::{Color, Document, Entity, EntityId, Geometry, MeshBuffer, RayHit, Transform};
+use crate::core::{
+    Color, Document, Entity, EntityId, Geometry, MeshBuffer, RayHit, SceneData, Transform,
+};
 use crate::plugins::PluginLock;
 use crate::state::{
     AppOverview, DocumentInfo, SceneEnvelope, Settings, SharedState, TransformUpdate, doc_mut,
     doc_ref, parse_ids,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tauri::{AppHandle, Emitter, Manager, State};
+
+// ------------------------------------------------------------ event helpers
 
 pub fn emit_scene(app: &AppHandle, state: &SharedState, document_id: &str) {
     let payload = state
@@ -63,6 +70,9 @@ fn fire_plugin_hook(
     }
 }
 
+// ------------------------------------------------------------ shared helpers
+
+/// Create an entity from a JSON geometry payload (also used by Lua plugins).
 pub fn helpers_add_entity(
     app: &AppHandle,
     state: &SharedState,
@@ -73,6 +83,7 @@ pub fn helpers_add_entity(
     helpers_add_entity_with_transform(app, state, document_id, geometry, name, None)
 }
 
+/// Create an entity with an initial transform in one atomic undo step.
 pub fn helpers_add_entity_with_transform(
     app: &AppHandle,
     state: &SharedState,
@@ -107,6 +118,7 @@ pub fn helpers_add_entity_with_transform(
     Ok(out)
 }
 
+/// Apply one transform to multiple entities (also used by Lua plugins).
 pub fn helpers_set_transform(
     app: &AppHandle,
     state: &SharedState,
@@ -155,6 +167,8 @@ fn parse_one(s: &str) -> Result<EntityId, String> {
     EntityId::parse(s).ok_or_else(|| format!("bad id {s}"))
 }
 
+// ------------------------------------------------------------ app state
+
 #[tauri::command]
 pub fn get_state(app: AppHandle, state: State<'_, SharedState>) -> AppOverview {
     let s = state.lock();
@@ -171,6 +185,8 @@ pub fn get_plugins(plugins: State<'_, PluginLock>) -> Vec<crate::state::PluginIn
     plugins.lock().info()
 }
 
+// ------------------------------------------------------------ documents
+
 #[allow(unused_variables, unused_mut)]
 #[tauri::command]
 pub fn new_document(
@@ -178,17 +194,24 @@ pub fn new_document(
     state: State<'_, SharedState>,
     plugins: State<'_, PluginLock>,
     name: Option<String>,
+    mode: Option<String>,
 ) -> Result<DocumentInfo, String> {
     let info = {
         let mut s = state.lock();
         let id = s.next_doc_id();
         let name = name.unwrap_or_else(|| format!("Untitled {}", s.doc_counter));
-        s.documents.insert(id.clone(), Document::new(name));
+        let proj_mode = match mode.as_deref().unwrap_or("cad").to_ascii_lowercase().as_str() {
+            "architecture" | "bim" | "arch" => crate::core::document::ProjectMode::Architecture,
+            _ => crate::core::document::ProjectMode::Cad,
+        };
+        s.documents
+            .insert(id.clone(), Document::new_with_mode(name, proj_mode));
         s.order.push(id.clone());
         s.active = Some(id.clone());
         s.doc_info(&id).expect("just inserted")
     };
     emit_documents(&app, &state);
+    emit_scene(&app, &state, &info.id);
     fire_plugin_hook(&state, Some(&plugins), "new", &serde_json::json!({}));
     Ok(info)
 }
@@ -226,6 +249,7 @@ pub fn close_document(
         if s.active.as_deref() == Some(&id) {
             s.active = s.order.last().cloned();
         }
+        // Keep the workspace usable: never leave it with no document.
         if s.active.is_none() {
             let new_id = s.next_doc_id();
             let name = format!("Untitled {}", s.doc_counter);
@@ -248,6 +272,7 @@ pub fn open_document(
     open_document_impl(&app, &state, Some(&plugins), &path)
 }
 
+/// Shared by the `open_document` command and startup session restore.
 pub fn open_document_impl(
     app: &AppHandle,
     state: &SharedState,
@@ -284,6 +309,7 @@ pub fn save_document(
     save_document_impl(&app, &state, Some(&plugins), &document_id, path.as_deref())
 }
 
+/// Shared by the `save_document` command and programmatic saves.
 pub fn save_document_impl(
     app: &AppHandle,
     state: &SharedState,
@@ -309,6 +335,7 @@ pub fn save_document_impl(
         }
     };
     if let Some(parent) = std::path::Path::new(&final_path).parent() {
+        // Typed workspace folders may not exist yet - make saving self-healing.
         let _ = std::fs::create_dir_all(parent);
     }
     std::fs::write(&final_path, json).map_err(|e| format!("write failed: {e}"))?;
@@ -330,6 +357,8 @@ pub fn save_document_impl(
     let info = state.lock().doc_info(document_id).expect("exists");
     Ok(info)
 }
+
+// ------------------------------------------------------------ scene access
 
 #[tauri::command]
 pub fn get_scene(
@@ -364,6 +393,8 @@ pub fn get_entities(
             .collect()
     })
 }
+
+// ------------------------------------------------------------ entities
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CreateEntityOut {
@@ -489,6 +520,7 @@ pub struct EntityPropsUpdate {
     pub name: Option<String>,
     pub visible: Option<bool>,
     pub locked: Option<bool>,
+    /// Some(None) clears the color; Some(Some(rgba)) sets it.
     pub color: Option<Option<[f64; 4]>>,
     pub layer_id: Option<String>,
 }
@@ -622,6 +654,8 @@ pub fn raycast(
     doc_ref(&state, &document_id, |d| d.raycast(origin, dir, tolerance))
 }
 
+// ------------------------------------------------------------ history
+
 #[tauri::command]
 pub fn undo(
     app: AppHandle,
@@ -657,6 +691,8 @@ pub fn redo(
     emit_scene(&app, &state, &document_id);
     Ok(label)
 }
+
+// ------------------------------------------------------------ layers
 
 #[tauri::command]
 pub fn add_layer(
@@ -776,6 +812,276 @@ pub fn set_active_layer(
     Ok(())
 }
 
+// ------------------------------------------------------------ architecture & BIM
+
+#[tauri::command]
+pub fn set_project_mode(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    document_id: String,
+    mode: String,
+) -> Result<SceneData, String> {
+    let scene = {
+        let mut s = state.lock();
+        let doc = s
+            .documents
+            .get_mut(&document_id)
+            .ok_or_else(|| format!("unknown document {document_id}"))?;
+        let proj_mode = match mode.to_ascii_lowercase().as_str() {
+            "architecture" | "bim" | "arch" => crate::core::document::ProjectMode::Architecture,
+            _ => crate::core::document::ProjectMode::Cad,
+        };
+        doc.set_project_mode(proj_mode);
+        crate::core::materialize_meshes(doc);
+        doc.scene_data()
+    };
+    emit_scene(&app, &state, &document_id);
+    Ok(scene)
+}
+
+#[tauri::command]
+pub fn add_level(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    document_id: String,
+    name: String,
+    elevation: f64,
+    height: f64,
+) -> Result<crate::core::document::LevelData, String> {
+    let level = {
+        let mut s = state.lock();
+        let doc = s
+            .documents
+            .get_mut(&document_id)
+            .ok_or_else(|| format!("unknown document {document_id}"))?;
+        doc.add_level(name, elevation, height)
+    };
+    emit_scene(&app, &state, &document_id);
+    Ok(level)
+}
+
+#[tauri::command]
+pub fn remove_level(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    document_id: String,
+    level_id: String,
+) -> Result<bool, String> {
+    let ok = {
+        let mut s = state.lock();
+        let doc = s
+            .documents
+            .get_mut(&document_id)
+            .ok_or_else(|| format!("unknown document {document_id}"))?;
+        doc.remove_level(&level_id)
+    };
+    emit_scene(&app, &state, &document_id);
+    Ok(ok)
+}
+
+#[tauri::command]
+pub fn set_active_level(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    document_id: String,
+    level_id: Option<String>,
+) -> Result<(), String> {
+    {
+        let mut s = state.lock();
+        let doc = s
+            .documents
+            .get_mut(&document_id)
+            .ok_or_else(|| format!("unknown document {document_id}"))?;
+        doc.set_active_level(level_id);
+    }
+    emit_scene(&app, &state, &document_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn add_grid(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    document_id: String,
+    name: String,
+    start: [f64; 2],
+    end: [f64; 2],
+) -> Result<crate::core::document::GridData, String> {
+    let grid = {
+        let mut s = state.lock();
+        let doc = s
+            .documents
+            .get_mut(&document_id)
+            .ok_or_else(|| format!("unknown document {document_id}"))?;
+        doc.add_grid(name, start, end)
+    };
+    emit_scene(&app, &state, &document_id);
+    Ok(grid)
+}
+
+#[tauri::command]
+pub fn remove_grid(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    document_id: String,
+    grid_id: String,
+) -> Result<bool, String> {
+    let ok = {
+        let mut s = state.lock();
+        let doc = s
+            .documents
+            .get_mut(&document_id)
+            .ok_or_else(|| format!("unknown document {document_id}"))?;
+        doc.remove_grid(&grid_id)
+    };
+    emit_scene(&app, &state, &document_id);
+    Ok(ok)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildingSchedule {
+    pub total_elements: usize,
+    pub wall_count: usize,
+    pub total_wall_length_m: f64,
+    pub total_wall_area_m2: f64,
+    pub door_count: usize,
+    pub window_count: usize,
+    pub floor_area_m2: f64,
+    pub roof_count: usize,
+    pub column_count: usize,
+    pub beam_count: usize,
+    pub stair_count: usize,
+    pub room_count: usize,
+    pub furniture_count: usize,
+    pub rooms: Vec<RoomScheduleItem>,
+    pub doors: Vec<OpeningScheduleItem>,
+    pub windows: Vec<OpeningScheduleItem>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RoomScheduleItem {
+    pub name: String,
+    pub number: String,
+    pub area_m2: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpeningScheduleItem {
+    pub name: String,
+    pub width_cm: f64,
+    pub height_cm: f64,
+}
+
+#[tauri::command]
+pub fn get_building_schedule(
+    state: State<'_, SharedState>,
+    document_id: String,
+) -> Result<BuildingSchedule, String> {
+    let s = state.lock();
+    let doc = s
+        .documents
+        .get(&document_id)
+        .ok_or_else(|| format!("unknown document {document_id}"))?;
+
+    let mut wall_count = 0;
+    let mut total_wall_length_cm = 0.0;
+    let mut total_wall_area_cm2 = 0.0;
+    let mut door_count = 0;
+    let mut window_count = 0;
+    let mut floor_area_cm2 = 0.0;
+    let mut roof_count = 0;
+    let mut column_count = 0;
+    let mut beam_count = 0;
+    let mut stair_count = 0;
+    let mut room_count = 0;
+    let mut furniture_count = 0;
+    let mut rooms = Vec::new();
+    let mut doors = Vec::new();
+    let mut windows = Vec::new();
+
+    for entity in doc.entities.values() {
+        match &entity.kind {
+            crate::core::entity::Geometry::Wall { path, height, .. } => {
+                wall_count += 1;
+                let mut len = 0.0;
+                for i in 0..path.len().saturating_sub(1) {
+                    let (p0, p1) = (path[i], path[i + 1]);
+                    len += (p1[0] - p0[0]).hypot(p1[1] - p0[1]);
+                }
+                total_wall_length_cm += len;
+                total_wall_area_cm2 += len * height;
+            }
+            crate::core::entity::Geometry::Door { width, height, .. } => {
+                door_count += 1;
+                doors.push(OpeningScheduleItem {
+                    name: entity.name.clone(),
+                    width_cm: *width,
+                    height_cm: *height,
+                });
+            }
+            crate::core::entity::Geometry::Window { width, height, .. } => {
+                window_count += 1;
+                windows.push(OpeningScheduleItem {
+                    name: entity.name.clone(),
+                    width_cm: *width,
+                    height_cm: *height,
+                });
+            }
+            crate::core::entity::Geometry::Slab { polygon, .. } => {
+                let mut area = 0.0;
+                let n = polygon.len();
+                for i in 0..n {
+                    let j = (i + 1) % n;
+                    area += polygon[i][0] * polygon[j][1] - polygon[j][0] * polygon[i][1];
+                }
+                floor_area_cm2 += area.abs() * 0.5;
+            }
+            crate::core::entity::Geometry::Roof { .. } => roof_count += 1,
+            crate::core::entity::Geometry::Column { .. } => column_count += 1,
+            crate::core::entity::Geometry::Beam { .. } => beam_count += 1,
+            crate::core::entity::Geometry::Stair { .. } => stair_count += 1,
+            crate::core::entity::Geometry::Room { name, number, polygon, .. } => {
+                room_count += 1;
+                let mut area = 0.0;
+                let n = polygon.len();
+                for i in 0..n {
+                    let j = (i + 1) % n;
+                    area += polygon[i][0] * polygon[j][1] - polygon[j][0] * polygon[i][1];
+                }
+                rooms.push(RoomScheduleItem {
+                    name: name.clone(),
+                    number: number.clone(),
+                    area_m2: (area.abs() * 0.5) / 10000.0,
+                });
+            }
+            crate::core::entity::Geometry::Component { .. } => furniture_count += 1,
+            _ => {}
+        }
+    }
+
+    Ok(BuildingSchedule {
+        total_elements: doc.entities.len(),
+        wall_count,
+        total_wall_length_m: total_wall_length_cm / 100.0,
+        total_wall_area_m2: total_wall_area_cm2 / 10000.0,
+        door_count,
+        window_count,
+        floor_area_m2: floor_area_cm2 / 10000.0,
+        roof_count,
+        column_count,
+        beam_count,
+        stair_count,
+        room_count,
+        furniture_count,
+        rooms,
+        doors,
+        windows,
+    })
+}
+
 // ------------------------------------------------------------ settings
 
 #[tauri::command]
@@ -846,6 +1152,7 @@ pub fn delete_project(
         return Err("project file not found".into());
     }
 
+    // If open in memory, close it
     let matching_ids: Vec<String> = {
         let s = state.lock();
         s.doc_paths
@@ -858,6 +1165,7 @@ pub fn delete_project(
         let _ = close_document(app.clone(), state.clone(), id);
     }
 
+    // Remove thumbnail if present
     if let Some(thumb) = thumbnail_path(p) {
         if thumb.is_file() {
             let _ = std::fs::remove_file(thumb);
@@ -868,6 +1176,9 @@ pub fn delete_project(
     Ok(())
 }
 
+// ------------------------------------------------------------ project thumbnails
+
+/// `<name>.thumbnail.png` sitting beside the .arc file.
 fn thumbnail_path(project_path: &std::path::Path) -> Option<std::path::PathBuf> {
     let stem = project_path.file_stem()?.to_str()?;
     if stem.is_empty() {
@@ -877,6 +1188,8 @@ fn thumbnail_path(project_path: &std::path::Path) -> Option<std::path::PathBuf> 
     Some(parent.join(format!("{stem}.thumbnail.png")))
 }
 
+/// Store a base64 data-URL PNG captured from the viewport, beside the
+/// saved document. Best effort from the UI side - errors surface as strings.
 #[tauri::command]
 pub fn save_project_thumbnail(
     state: State<'_, SharedState>,
@@ -902,6 +1215,7 @@ pub fn save_project_thumbnail(
     Ok(())
 }
 
+/// Base64 PNG for a project's stored thumbnail, if one exists.
 #[tauri::command]
 pub fn read_project_thumbnail(project_path: String) -> Option<String> {
     let target = thumbnail_path(std::path::Path::new(&project_path))?;
@@ -922,6 +1236,8 @@ pub fn set_settings(app: AppHandle, state: State<'_, SharedState>, settings: Set
     let _ = app.emit("arc://settings", saved.clone());
     saved
 }
+
+// ------------------------------------------------------------ plugins
 
 #[tauri::command]
 pub fn reload_plugins(
@@ -961,6 +1277,8 @@ pub fn set_plugin_enabled(
     Ok(())
 }
 
+// ------------------------------------------------------------ export
+
 #[tauri::command]
 pub fn export_scene(
     state: State<'_, SharedState>,
@@ -987,6 +1305,7 @@ pub fn export_scene(
                 &doc.name,
             )?),
             "step" | "stp" => bytes_of_text(&crate::kernel::step::export_document(doc)?),
+            "ifc" => bytes_of_text(&crate::core::formats::export_ifc(doc)),
             other => return Err(format!("unsupported format: {other}")),
         }
     };
@@ -1033,6 +1352,7 @@ fn export_obj(doc: &mut Document) -> String {
     out
 }
 
+/// Binary STL of all visible solid geometry (little-endian).
 fn export_stl_binary(doc: &mut Document) -> Vec<u8> {
     let mut tris: Vec<([f64; 3], [f64; 3], [f64; 3])> = vec![];
     let ids: Vec<EntityId> = doc
@@ -1074,6 +1394,8 @@ fn export_stl_binary(doc: &mut Document) -> Vec<u8> {
     out
 }
 
+/// All visible geometry baked into one world-space triangle buffer, for the
+/// single-mesh exporters in `crate::core::formats` (STL ASCII, glTF).
 fn merged_world_mesh(doc: &mut Document) -> MeshBuffer {
     let ids: Vec<EntityId> = doc
         .entities
@@ -1096,6 +1418,8 @@ fn merged_world_mesh(doc: &mut Document) -> MeshBuffer {
     merged
 }
 
+// ------------------------------------------------------------ import
+
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ImportReport {
     pub format: String,
@@ -1110,9 +1434,12 @@ fn format_name(format: Format) -> &'static str {
         Format::Dxf => "dxf",
         Format::Gltf => "gltf",
         Format::Step => "step",
+        Format::Ifc => "ifc",
     }
 }
 
+/// DXF drawings live in the XY plane with +Z up, while arc's ground plane is
+/// XZ with +Y up; imported coordinates swap Y and Z so plans lie flat.
 fn dxf_point(p: [f64; 3]) -> [f64; 3] {
     [p[0], p[2], p[1]]
 }
@@ -1152,6 +1479,7 @@ pub fn import_file(
         Some("dxf") => Format::Dxf,
         Some("gltf") => return Err("gltf import is not supported".into()),
         Some("step") | Some("stp") => Format::Step,
+        Some("ifc") => Format::Ifc,
         Some(other) => return Err(format!("unsupported import format: {other}")),
         None => {
             let detected = Format::detect(&path).ok_or_else(|| {
@@ -1253,6 +1581,7 @@ pub fn import_file(
             }
         }
         Format::Gltf => unreachable!("rejected above"),
+        Format::Ifc => return Err("IFC export is supported; direct IFC import will be available in next update".into()),
     }
 
     let mut created: Vec<String> = Vec::new();
@@ -1273,6 +1602,8 @@ pub fn import_file(
     })
 }
 
+// ------------------------------------------------------------ sheet metal
+
 #[tauri::command]
 pub fn sheetmetal_materials() -> Vec<SheetMetalMaterial> {
     crate::core::sheetmetal::default_materials()
@@ -1285,6 +1616,8 @@ pub fn sheetmetal_flat_pattern(spec: Json) -> Result<FlatPattern, String> {
     part.validate()?;
     crate::core::sheetmetal::flat_pattern(&part)
 }
+
+// ------------------------------------------------------------ annotations
 
 #[tauri::command]
 pub fn annotation_create(
@@ -1350,6 +1683,8 @@ pub fn annotation_geometry(
     registry.build_geometry(&id)
 }
 
+// ------------------------------------------------------------ constraints
+
 #[tauri::command]
 pub fn constraint_add(
     state: State<'_, SharedState>,
@@ -1400,6 +1735,9 @@ pub fn constraint_add(
     Ok(cstate.system.add_constraint(constraint))
 }
 
+/// The kernel reports only the first violation per `solve`; parse its id out
+/// of the message so the probe loop below can drop it and surface every
+/// remaining violation as well.
 fn violated_constraint_id(message: &str) -> Option<u64> {
     let rest = message.strip_prefix("constraint ")?;
     let end = rest.find(' ')?;
@@ -1428,6 +1766,8 @@ pub fn solve_constraints(
         let handle = cstate.handle(entity_id);
         cstate.system.update_entity(handle, entity);
     }
+    // Solve on a clone, dropping each reported violation so the next pass
+    // reveals further ones; the live system is left untouched.
     let mut violations: Vec<String> = Vec::new();
     let mut probe = cstate.system.clone();
     loop {
@@ -1445,6 +1785,8 @@ pub fn solve_constraints(
     }
     Ok(violations)
 }
+
+// ------------------------------------------------------------ materials + CSG
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct MaterialLibraryEntry {

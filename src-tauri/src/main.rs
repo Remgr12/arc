@@ -1,3 +1,4 @@
+// Prevents an extra console window on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use parking_lot::Mutex;
@@ -34,6 +35,7 @@ fn main() {
         .manage(app_state)
         .manage(plugin_state)
         .setup(|app| {
+            // Settings file lives in the app data dir.
             let data_dir = app
                 .path()
                 .app_data_dir()
@@ -46,6 +48,8 @@ fn main() {
                 let mut s = shared.lock();
                 s.settings = settings.clone();
                 s.settings_path = Some(settings_path.clone());
+                // Optional session restore: reopen saved documents  (most
+                // recent last, so it ends up active).
                 if settings.reopen_last_session {
                     let mut opened = 0;
                     for path in settings.recent_files.iter().rev() {
@@ -60,6 +64,8 @@ fn main() {
                         }
                     }
                 }
+                // The editor needs an active document to be usable, so create
+                // one on first launch (and whenever none remains).
                 if s.active.is_none() {
                     let id = s.next_doc_id();
                     let name = format!("Untitled {}", s.doc_counter);
@@ -69,6 +75,7 @@ fn main() {
                 }
             }
 
+            // Plugin dirs: beside the executable + app data dir.
             let exe_plugins = std::env::current_exe()
                 .ok()
                 .and_then(|p| p.parent().map(|d| d.join("plugins")))
@@ -80,6 +87,7 @@ fn main() {
                 dirs.push(std::path::PathBuf::from(manifest).join("plugins"));
             }
 
+            // Initial settings payload for the webview renderer.
             let _ = app.handle().emit("arc://settings", settings.clone());
 
             #[cfg(feature = "lua")]
@@ -156,6 +164,13 @@ fn main() {
             commands::set_layer_locked,
             commands::set_layer_color,
             commands::set_active_layer,
+            commands::set_project_mode,
+            commands::add_level,
+            commands::remove_level,
+            commands::set_active_level,
+            commands::add_grid,
+            commands::remove_grid,
+            commands::get_building_schedule,
             commands::set_plugin_enabled,
             commands::reload_plugins,
             commands::export_scene,

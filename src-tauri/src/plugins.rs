@@ -1,3 +1,13 @@
+//! Lua plugin system. Each `.lua` file in a plugin directory is one plugin.
+//
+//! Plugins register lifecycle hooks with `arc.on(event, fn)` where event is
+//! one of `start`, `new`, `open`, `save`, and use the editing API in the
+//! `arc` global: `log`, `active_document`, `entities`, `add_entity`,
+//! `raycast`, `set_transform`, `undo`, `redo`.
+//!
+//! Plugins live in their own managed state so editor commands never hold
+//! the state lock while plugin code runs.
+
 #[cfg(feature = "lua")]
 mod imp {
     use crate::state::{PluginInfo, SharedState};
@@ -11,6 +21,7 @@ mod imp {
 
     pub type HooksMap = HashMap<String, Vec<(String, mlua::Function)>>;
 
+    /// Managed plugin runtime.
     pub struct PluginRuntime {
         pub lua: Lua,
         pub hooks: Arc<Mutex<HooksMap>>,
@@ -71,6 +82,8 @@ mod imp {
             self.infos.clone()
         }
 
+        /// Discover + evaluate all plugin scripts. Only enabled plugins keep
+        /// their hooks active.
         pub fn reload(&mut self, state: &SharedState, app: &AppHandle) -> Vec<PluginInfo> {
             self.lua = Lua::new();
             let hooks = Arc::new(Mutex::new(HashMap::new()));
@@ -162,6 +175,7 @@ mod imp {
             let ctx_state = state.clone();
             let ctx_app = app.clone();
 
+            // arc.on(event, function)
             {
                 let hm = hooks.clone();
                 let plugin_name = plugin.to_string();
@@ -180,6 +194,7 @@ mod imp {
                 table.set("on", on).unwrap();
             }
 
+            // arc.log(msg)
             let log = lua
                 .create_function(move |_lua, msg: mlua::LuaString| {
                     tracing::info!(target: "plugin", "{}", msg.to_str()?);
@@ -188,6 +203,7 @@ mod imp {
                 .unwrap();
             table.set("log", log).unwrap();
 
+            // arc.active_document() -> id or nil
             {
                 let st = ctx_state.clone();
                 let f = lua
@@ -196,6 +212,7 @@ mod imp {
                 table.set("active_document", f).unwrap();
             }
 
+            // arc.entities() -> { {id,name,kind,position,visible}, ... }
             {
                 let context = ctx_state.clone();
                 let f = lua
@@ -226,6 +243,7 @@ mod imp {
                 table.set("entities", f).unwrap();
             }
 
+            // arc.add_entity(geometry, name?) -> id
             {
                 let context = ctx_state.clone();
                 let context_app = ctx_app.clone();
@@ -256,6 +274,7 @@ mod imp {
                 table.set("add_entity", f).unwrap();
             }
 
+            // arc.raycast(ox,oy,oz,dx,dy,dz[, tolerance]) -> hit or nil
             {
                 let context = ctx_state.clone();
                 let f = lua
@@ -281,6 +300,7 @@ mod imp {
                 table.set("raycast", f).unwrap();
             }
 
+            // arc.set_transform(id, transform)
             {
                 let context = ctx_state.clone();
                 let context_app = ctx_app.clone();
@@ -305,6 +325,7 @@ mod imp {
                 table.set("set_transform", f).unwrap();
             }
 
+            // arc.undo() / arc.redo() -> undo label or nil
             for (name, do_undo) in [("undo", true), ("redo", false)] {
                 let context = ctx_state.clone();
                 let context_app = ctx_app.clone();
@@ -329,6 +350,7 @@ mod imp {
             table
         }
 
+        /// Call every hook registered for `hook`. Only enabled plugins fire.
         pub fn fire(&self, state: &SharedState, hook: &str, arg: &Json) {
             let enabled: std::collections::HashSet<String> = state
                 .lock()
@@ -369,4 +391,5 @@ impl PluginRuntime {
     }
 }
 
+/// Managed wrapper: Tauri-managed handle for the plugin runtime.
 pub type PluginLock = parking_lot::Mutex<PluginRuntime>;
