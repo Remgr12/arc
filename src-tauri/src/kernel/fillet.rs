@@ -1,11 +1,21 @@
+//! Payload -> fillet on a B-rep edge (truck-shapeops `fillet_with_side`).
+//!
+//! A `Geometry::SolidFillet` stores the picked edge as its two endpoints in
+//! source-local coordinates. Evaluation matches those endpoints against the
+//! B-rep topology (tolerance-based) to find the shared edge of exactly two
+//! faces, runs `fillet_with_side` (which trims the adjacent end-cap faces so
+//! the fillet face's end arcs stitch into the shell), and rebuilds the solid.
+
 use std::collections::HashMap;
 
 use truck_modeling::{Curve, EdgeID, Face, Shell, Solid, Surface};
 
 use super::convert::pt_to_arr;
 
+/// Endpoint matching tolerance for the picked edge.
 const EDGE_TOL: f64 = 1e-3;
 
+/// Rolling-ball surface approximation tolerance.
 const FILLET_TOL: f64 = 1e-3;
 
 fn close_tol(a: [f64; 3], b: [f64; 3], tol: f64) -> bool {
@@ -24,14 +34,20 @@ fn pt(point: cgmath::Point3<f64>) -> [f64; 3] {
     pt_to_arr(point)
 }
 
+/// Face use of a candidate B-rep edge.
 struct EdgeUse {
     shell: usize,
     face: usize,
     face_ref: Face,
+    /// end of the edge as stored (front)
     front: [f64; 3],
+    /// end of the edge as stored (back)
     back: [f64; 3],
 }
 
+/// Finds the face other than the two filleted faces that lies at one picked
+/// edge end (the end-cap face trimming its edge is the one stamped by
+/// `fillet_with_side`).
 fn side_face_at(
     solid: &Solid,
     skip: (&EdgeUse, &EdgeUse),
@@ -63,12 +79,19 @@ fn side_face_at(
     None
 }
 
+/// Fillet the edge (two endpoints in solid-local space) of `solid`.
+///
+/// When `radius` is non-positive, the source solid is returned unchanged
+/// (a zero-radius fillet is a no-op).
 pub fn solid_fillet(solid: &Solid, edge: [[f64; 3]; 2], radius: f64) -> Result<Solid, String> {
     if radius <= EDGE_TOL {
         return Ok(solid.clone());
     }
     let (picked_a, picked_b) = (edge[0], edge[1]);
 
+    // Endpoint matching alone does not uniquely identify an edge (all four
+    // edges of a box corner share endpoints), so both picks are required.
+    // Use multi-tiered tolerances to robustly tolerate mesh tessellation & transform rounding.
     let mut matched: Vec<(EdgeID, Vec<EdgeUse>)> = Vec::new();
     let mut used_tol = EDGE_TOL;
     for &tol in &[1e-3, 5e-3, 0.01, 0.05] {
@@ -114,6 +137,9 @@ pub fn solid_fillet(solid: &Solid, edge: [[f64; 3]; 2], radius: f64) -> Result<S
     let use1 = face_uses.pop().ok_or("fillet failed: internal edge use")?;
     let use0 = face_uses.pop().ok_or("fillet failed: internal edge use")?;
 
+    // The end-cap faces trimming the fillet's end arcs: side0 corresponds to
+    // the front end of the picked edge as found in face0's arc, side1 to its
+    // back end.
     let side0 = side_face_at(solid, (&use0, &use1), use0.front, used_tol);
     let side1 = side_face_at(solid, (&use0, &use1), use0.back, used_tol);
 
@@ -152,6 +178,8 @@ pub fn solid_fillet(solid: &Solid, edge: [[f64; 3]; 2], radius: f64) -> Result<S
                 if attempts > 1 {
                     return Err(format!("fillet failed: result shell is invalid ({e})"));
                 }
+                // the fillet face normal can come out facing inward; flipping
+                // it repairs shell consistency
                 fillet_face.invert();
             }
         }
