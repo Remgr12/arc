@@ -5,11 +5,11 @@ import { chainFromEntity, computePlaneBasis } from "../tools/geometry2d";
 import type { Geometry } from "./types";
 
 export interface FeatureRecord {
-  id: string;
-  name: string;
+  id: string; // ID of the generated solid
+  name: string; // e.g. "Extrude 1", "Cut Pocket 1"
   operation: "extrude" | "extrude_cut" | "revolve";
-  sketchEntityId?: string;
-  targetSolidId?: string;
+  sketchEntityId?: string; // ID of the driving 2D sketch curve
+  targetSolidId?: string; // For cuts, ID of the solid that was modified
   parameters: {
     height: number;
     angleDeg?: number;
@@ -38,6 +38,7 @@ class FeatureHistoryManager {
         this.features = new Map(arr.map((f) => [f.id, f]));
       }
     } catch {
+      // ignore
     }
   }
 
@@ -46,6 +47,7 @@ class FeatureHistoryManager {
       const arr = Array.from(this.features.values());
       localStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
     } catch {
+      // ignore
     }
   }
 
@@ -71,6 +73,11 @@ class FeatureHistoryManager {
     return this.list().filter((f) => f.sketchEntityId === sketchId);
   }
 
+  /**
+   * Regenerate all solids that depend on `sketchId`.
+   * When a sketch's dimensions or constraints are modified, downstream
+   * extrusions and cuts automatically update!
+   */
   public async regenerate(sketchId: string, docId?: string): Promise<boolean> {
     const activeDoc = docId ?? useArcStore.getState().overview?.active ?? undefined;
     if (!activeDoc) return false;
@@ -84,6 +91,7 @@ class FeatureHistoryManager {
     const sketchEntity = scene.entities.find((e) => e.id === sketchId);
     if (!sketchEntity) return false;
 
+    // Extract updated 2D points from the modified sketch entity
     const chain = chainFromEntity(sketchEntity, null);
     if (!chain || chain.points.length < 3) return false;
 
@@ -91,6 +99,7 @@ class FeatureHistoryManager {
 
     for (const feat of downstream) {
       if (feat.operation === "extrude") {
+        // Recompute 2D centroid and local polygon relative to plane basis
         const normArr = feat.parameters.normal ?? [0, 1, 0];
         const normal = new THREE.Vector3(...normArr);
         const centroid = new THREE.Vector3();
@@ -139,6 +148,7 @@ class FeatureHistoryManager {
     return anyUpdated;
   }
 
+  /** Update height parameter of an extrusion feature and update scene. */
   public async updateFeatureHeight(docId: string, featureId: string, newHeight: number): Promise<boolean> {
     const feat = this.get(featureId);
     if (!feat) return false;

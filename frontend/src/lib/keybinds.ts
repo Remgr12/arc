@@ -17,6 +17,7 @@ export interface KeybindInfo {
   label: string;
 }
 
+/** Display list of the active profile's bindings, for menus and help popups. */
 export function listKeybindInfos(): KeybindInfo[] {
   const profile = useKeybindStore.getState().active();
   return ACTION_DEFS.map((def) => ({
@@ -25,6 +26,7 @@ export function listKeybindInfos(): KeybindInfo[] {
   })).filter((info) => info.keys.length > 0);
 }
 
+/** Hint text for a file menu item, e.g. "Ctrl N". */
 export function bindingHint(actionId: string): string {
   const profile = useKeybindStore.getState().active();
   const binding = (profile.bindings[actionId] ?? [])[0];
@@ -137,6 +139,7 @@ function runAction(def: ActionDef): void {
   }
 }
 
+/** Install the global keyboard handler. Returns a cleanup function. */
 export function installKeybinds(): () => void {
   const store = useKeybindStore.getState();
   let map = bindingMapFor(store.active());
@@ -148,7 +151,7 @@ export function installKeybinds(): () => void {
   const unsubscribe = useKeybindStore.subscribe(rebuild);
 
   const handler = (e: KeyboardEvent) => {
-    if (uiCapture.active) return;
+    if (uiCapture.active) return; // a capture field owns these keystrokes
     const st = useArcStore.getState();
     if (isInputFocused() && e.key !== "Escape") return;
 
@@ -164,11 +167,13 @@ export function installKeybinds(): () => void {
         st.setCommandLineOpen(false);
         return;
       }
+      // 1. If currently mid-draft/drawing, cancel the active draft first
       if (st.drafting) {
         window.dispatchEvent(new CustomEvent("arc-draft-cancel"));
         st.setDrafting(false);
         return;
       }
+      // 2. If a non-select tool is active, revert tool to select without dropping the sketch plane
       if (st.tool !== "select") {
         window.dispatchEvent(new CustomEvent("arc-draft-cancel"));
         st.setTool("select");
@@ -176,12 +181,14 @@ export function installKeybinds(): () => void {
         st.setStatusMessage("Select");
         return;
       }
+      // 3. If any entity/face/edge is selected, clear selection
       if (st.selFace || st.selEdge || (st.scene && st.scene.selection.length > 0)) {
         st.setSelectionRef(null);
         void actions.clearSelection();
         st.setStatusMessage("Selection cleared");
         return;
       }
+      // 4. Finally, if in sketch mode with nothing active/selected, exit sketch mode
       if (st.sketchMode) {
         window.dispatchEvent(new CustomEvent("arc-draft-cancel"));
         st.exitSketchMode();
@@ -190,6 +197,7 @@ export function installKeybinds(): () => void {
       return;
     }
 
+    // SolveSpace 'W' hotkey: align camera normal to active workplane / sketch plane
     if ((e.key === "w" || e.key === "W") && !e.ctrlKey && !e.metaKey && !e.altKey && !isInputFocused()) {
       e.preventDefault();
       const n = st.sketchMode ? st.sketchPlaneNormal : [0, 1, 0];
@@ -241,6 +249,7 @@ export function installKeybinds(): () => void {
   };
 }
 
+/** Validate an action id for the palette (kept for runtime tool checks). */
 export function isToolAction(id: string): boolean {
   return TOOL_BY_ID.has(id as ToolId);
 }

@@ -1,6 +1,15 @@
 import { ipc } from "./ipc";
 import { useArcStore } from "./store";
 
+/**
+ * Performant, non-intrusive auto-save service:
+ * - Debounces file writes after 2 seconds of user inactivity.
+ * - Caps max wait at 8 seconds under continuous editing.
+ * - Flushes pending saves immediately on window blur or visibility change.
+ * - Never shows annoying modal file pickers during auto-save.
+ * - Performs background saves silently without disrupting status messages or UI framerate.
+ */
+
 const IDLE_DEBOUNCE_MS = 2000;
 const MAX_WAIT_MS = 8000;
 
@@ -64,6 +73,7 @@ function scheduleAutoSave(docId: string, path: string | null): void {
   }
 }
 
+/** Check if active or dirty document needs auto-saving. */
 function checkAutoSave(): void {
   const st = useArcStore.getState();
   const autoSaveEnabled = st.settings?.auto_save ?? true;
@@ -76,6 +86,7 @@ function checkAutoSave(): void {
   const doc = overview.documents.find((d) => d.id === activeId);
   if (!doc || !doc.dirty) return;
 
+  // Resolve target path without prompting the user
   let path = doc.path ?? st.scene?.path ?? null;
   if (!path && st.workspaceFolder) {
     const safeName = doc.name.trim().replace(/[\\/:*?"<>|]/g, "-") || "Untitled";
@@ -83,6 +94,7 @@ function checkAutoSave(): void {
     path = `${folder}/${safeName}.arc`;
   }
 
+  // If no path is known and no workspace folder is configured, do NOT pop up a file picker!
   if (!path) return;
 
   scheduleAutoSave(activeId, path);
@@ -97,6 +109,7 @@ export function initAutoSave(): () => void {
     const doc = activeId ? state.overview?.documents.find((d) => d.id === activeId) : null;
     const isDirty = Boolean(doc?.dirty);
 
+    // If switching documents and the previous document had unsaved changes, flush it immediately
     if (lastActiveDocId && activeId !== lastActiveDocId && pendingDocId === lastActiveDocId) {
       void executeAutoSave();
     }
@@ -109,6 +122,7 @@ export function initAutoSave(): () => void {
     lastDirty = isDirty;
   });
 
+  // Flush on window blur or when user switches tabs/apps
   const onBlurOrHide = () => {
     if (pendingDocId) {
       void executeAutoSave();

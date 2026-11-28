@@ -56,6 +56,10 @@ interface ArcState {
   dimSnapStep: number;
   /** Laptop performance mode: disables shadows, IBL, and caps DPR at 1.0. */
   lowSpecMode: boolean;
+  archViewMode: "3d" | "floorplan" | "section" | "elevation";
+  setArchViewMode: (mode: "3d" | "floorplan" | "section" | "elevation") => void;
+  buildingScheduleOpen: boolean;
+  setBuildingScheduleOpen: (open: boolean) => void;
   /** Left Items/Layers sidebar open state (Shapr3D Items toggle). */
   leftSidebarOpen: boolean;
   /** Right History/Properties sidebar open state (Shapr3D History toggle). */
@@ -69,6 +73,7 @@ interface ArcState {
   view: "dashboard" | "editor";
   setView: (view: "dashboard" | "editor") => void;
 
+  // topology selection state (for face/edge picking)
   selKind: "entity" | "face" | "edge";
   selFace: { entityId: string; face: number } | null;
   selEdge: { entityId: string; key: string } | null;
@@ -141,6 +146,7 @@ function loadStoredFastMode(): boolean {
     const v = localStorage.getItem(FAST_MODE_STORAGE_KEY);
     if (v !== null) return v === "true";
   } catch {
+    // ignore
   }
   return false;
 }
@@ -149,6 +155,7 @@ function saveStoredFastMode(enabled: boolean): void {
   try {
     localStorage.setItem(FAST_MODE_STORAGE_KEY, String(enabled));
   } catch {
+    // ignore
   }
 }
 
@@ -159,6 +166,7 @@ function loadStoredProjectsCache(): Record<string, ProjectSummary[]> {
     const raw = localStorage.getItem(PROJECTS_CACHE_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
+    // ignore
   }
   return {};
 }
@@ -167,6 +175,7 @@ function saveStoredProjectsCache(cache: Record<string, ProjectSummary[]>): void 
   try {
     localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(cache));
   } catch {
+    // ignore
   }
 }
 
@@ -209,11 +218,16 @@ export const useArcStore = create<ArcState>((set) => ({
   dimSnapStep: 1,
   adaptiveGridSize: 2,
   lowSpecMode: loadStoredFastMode(),
+  archViewMode: "3d",
+  setArchViewMode: (archViewMode) => set({ archViewMode }),
+  buildingScheduleOpen: false,
+  setBuildingScheduleOpen: (buildingScheduleOpen) => set({ buildingScheduleOpen }),
   leftSidebarOpen: true,
   rightSidebarOpen: true,
   contextMenu: { open: false, x: 0, y: 0, items: [] },
   view: "dashboard",
 
+  // topology selection defaults
   selKind: "entity",
   selFace: null,
   selEdge: null,

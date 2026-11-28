@@ -8,6 +8,7 @@ export type SelectionContext =
   | "sketch"
   | "multi";
 
+/** Tools that belong to 2D sketching and sketch modification. */
 export const SKETCH_TOOLS: ReadonlySet<ToolId> = new Set([
   "line",
   "polyline",
@@ -38,6 +39,11 @@ export const SKETCH_ENTITY_KINDS: ReadonlySet<string> = new Set([
   "sketch",
 ]);
 
+/**
+ * Pure derivation of the context-reactive UI mode from selection + tool state.
+ * `primaryKind` is the kind of the primary selected entity, null when nothing
+ * is selected.
+ */
 export function deriveSelectionContext(
   selKind: "entity" | "face" | "edge",
   selectionCount: number,

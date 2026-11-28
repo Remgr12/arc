@@ -1,6 +1,13 @@
 import * as THREE from "three";
 import type { ViewportPalette } from "./themes";
 
+// --------------------------------------------------------------------------
+// 3D Navigation ViewCube pinned to the top-right of the viewport.
+// Each face uses a high-DPI CanvasTexture baked directly onto the 3D cube
+// surface (no floating HTML text!), with interactive face, edge (45°), and
+// corner (isometric) hit zones plus an X/Y/Z axis triad and base compass ring.
+// --------------------------------------------------------------------------
+
 export interface CubeTheme {
   faceBgTop: string;
   faceBgBottom: string;
@@ -20,6 +27,7 @@ interface FaceDef {
   label: string;
 }
 
+// Matches THREE.BoxGeometry material group order: +X, -X, +Y, -Y, +Z, -Z
 const FACES: FaceDef[] = [
   {
     normal: new THREE.Vector3(1, 0, 0),
@@ -59,14 +67,14 @@ const FACES: FaceDef[] = [
   },
 ];
 
-const GIZMO_SIZE = 86;
-const GIZMO_RIGHT_MARGIN = 66;
+const GIZMO_SIZE = 86; // css px (compact & balanced on HiDPI displays)
+const GIZMO_RIGHT_MARGIN = 66; // clearance from top-right utility dock
 const GIZMO_TOP_MARGIN = 12;
-const TEX_SIZE = 512;
-const BEVEL_FRAC = 0.15;
+const TEX_SIZE = 512; // 512x512 high-res textures for pin-sharp HiDPI text
+const BEVEL_FRAC = 0.15; // 15% border zone for edges & corners, leaving 70% for center face
 
 interface HoverZone {
-  face: number;
+  face: number; // 0..5, or -1
   du: -1 | 0 | 1;
   dv: -1 | 0 | 1;
 }
@@ -166,12 +174,14 @@ export class ViewCube {
     this.cube = new THREE.Mesh(geo, this.materials);
     this.pivot.add(this.cube);
 
+    // Outer wireframe edges for crisp silhouette definition
     this.edges = new THREE.LineSegments(
       new THREE.EdgesGeometry(geo),
       new THREE.LineBasicMaterial({ color: this.theme.border }),
     );
     this.cube.add(this.edges);
 
+    // Base compass ring beneath the cube (in XZ plane at y = -1.14)
     const ringGeo = new THREE.RingGeometry(1.24, 1.44, 64);
     ringGeo.rotateX(-Math.PI / 2);
     this.ringMesh = new THREE.Mesh(
@@ -186,11 +196,13 @@ export class ViewCube {
     this.ringMesh.position.y = -1.14;
     this.pivot.add(this.ringMesh);
 
+    // Coordinate axis triad anchored at (-0.98, -0.98, -0.98)
     this.triadGroup = this.buildAxisTriad();
     this.pivot.add(this.triadGroup);
 
     this.scene.add(this.pivot);
 
+    // Soft studio lighting so all visible faces stay legible while preserving 3D depth
     const ambient = new THREE.AmbientLight(0xffffff, 0.72);
     this.scene.add(ambient);
     const hemi = new THREE.HemisphereLight(0xffffff, 0x9098a8, 0.5);
@@ -226,12 +238,14 @@ export class ViewCube {
       shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax.dir);
       group.add(shaft);
 
+      // Axis end cap with letter sprite
       const tipPos = origin.clone().addScaledVector(ax.dir, len + 0.18);
       const badge = this.makeAxisBadge(ax.label, ax.color);
       badge.position.copy(tipPos);
       group.add(badge);
     }
 
+    // Small corner origin sphere
     const cornerSphere = new THREE.Mesh(
       new THREE.SphereGeometry(0.07, 16, 16),
       new THREE.MeshBasicMaterial({ color: 0x94a3b8 }),
@@ -286,21 +300,26 @@ export class ViewCube {
     const hDv = isFaceHover ? this.hover.dv : 0;
     const centerHovered = isFaceHover && hDu === 0 && hDv === 0;
 
+    // 1. Outer bevel frame background
     ctx.fillStyle = this.theme.bevelBg;
     ctx.fillRect(0, 0, S, S);
 
+    // 2. Highlight active edge or corner zone on the bevel frame if hovered
     if (isFaceHover && (hDu !== 0 || hDv !== 0)) {
       ctx.fillStyle = this.theme.hoverFill;
       const x0 = hDu === -1 ? 0 : hDu === 0 ? B : S - B;
       const x1 = hDu === -1 ? B : hDu === 0 ? S - B : S;
+      // Canvas Y=0 is top (which corresponds to v=1 in UV space)
       const y0 = hDv === 1 ? 0 : hDv === 0 ? B : S - B;
       const y1 = hDv === 1 ? B : hDv === 0 ? S - B : S;
       ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     }
 
+    // 3. Subtle bevel grid lines separating corners & edges
     ctx.strokeStyle = this.theme.innerBorder;
     ctx.lineWidth = 3;
     ctx.beginPath();
+    // Corner ticks on bevel ring
     ctx.moveTo(B, 0);
     ctx.lineTo(B, S);
     ctx.moveTo(S - B, 0);
@@ -311,6 +330,7 @@ export class ViewCube {
     ctx.lineTo(S, S - B);
     ctx.stroke();
 
+    // 4. Center main face plate
     const pad = B;
     const innerW = S - pad * 2;
     if (centerHovered) {
@@ -323,14 +343,17 @@ export class ViewCube {
     }
     ctx.fillRect(pad, pad, innerW, innerW);
 
+    // Inner plate border
     ctx.strokeStyle = centerHovered ? this.theme.hoverFill : this.theme.innerBorder;
     ctx.lineWidth = 4;
     ctx.strokeRect(pad, pad, innerW, innerW);
 
+    // Outer face border
     ctx.strokeStyle = this.theme.border;
     ctx.lineWidth = 6;
     ctx.strokeRect(3, 3, S - 6, S - 6);
 
+    // 5. Crisp, high-contrast face label painted directly on the cube face
     const label = FACES[index].label;
     let fontSize = 104;
     if (label.length >= 6) fontSize = 84;
@@ -381,6 +404,7 @@ export class ViewCube {
     this.redrawAllFaces();
   }
 
+  /** Gizmo rect in CSS top-left coordinates of the host (pinned top-right, left of the Snap/Scale pill). */
   rect(hostW: number, _hostH: number): { x: number; y: number; size: number } {
     return {
       x: Math.max(0, hostW - GIZMO_SIZE - GIZMO_RIGHT_MARGIN),
@@ -389,6 +413,7 @@ export class ViewCube {
     };
   }
 
+  /** Render the gizmo into the top-right corner of the framebuffer. */
   render(
     renderer: THREE.WebGLRenderer,
     mainCamera: THREE.PerspectiveCamera,
@@ -399,6 +424,7 @@ export class ViewCube {
     this.pivot.updateMatrixWorld();
     const rect = this.rect(hostW, hostH);
 
+    // GL viewport coordinates are bottom-left origin; rect is CSS top-left.
     const glY = hostH - rect.y - rect.size;
     renderer.setScissorTest(true);
     renderer.setScissor(rect.x, glY, rect.size, rect.size);
@@ -443,6 +469,7 @@ export class ViewCube {
     return { face, du, dv };
   }
 
+  /** Compute the world direction vector for a face, edge (45°), or corner (isometric) zone. */
   private directionForZone(zone: HoverZone): THREE.Vector3 | null {
     const def = FACES[zone.face];
     if (!def) return null;
@@ -452,6 +479,7 @@ export class ViewCube {
     return dir.normalize();
   }
 
+  /** True when the pointer sits over the gizmo's screen area. */
   hitTest(event: PointerEvent | MouseEvent, hostW: number, hostH: number): boolean {
     return this.pointerInRect(event, hostW, hostH) !== null;
   }
@@ -487,6 +515,7 @@ export class ViewCube {
     try {
       this.domElement.setPointerCapture(event.pointerId);
     } catch {
+      // ignore
     }
     this.domElement.style.cursor = zone.face >= 0 ? "pointer" : "grabbing";
     return true;
@@ -545,6 +574,7 @@ export class ViewCube {
       try {
         this.domElement.releasePointerCapture(event.pointerId);
       } catch {
+        // ignore
       }
       const zone = this.zoneAt(event, hostW, hostH);
       this.domElement.style.cursor = zone.face >= 0 ? "pointer" : "";
@@ -559,6 +589,7 @@ export class ViewCube {
     try {
       this.domElement.releasePointerCapture(event.pointerId);
     } catch {
+      // ignore
     }
     if (sameZone(zone, this.pressedZone) && zone.face >= 0 && moved < 6) {
       const dir = this.directionForZone(zone);
