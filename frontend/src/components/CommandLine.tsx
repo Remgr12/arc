@@ -17,6 +17,7 @@ interface CommandDef {
 }
 
 const COMMANDS: CommandDef[] = [
+  // Creation / Construction
   { name: "box", desc: "Construct 3D box solid", run: () => { actions.setTool("box"); return { message: "Tool set to Box", ok: true, close: true }; } },
   { name: "cylinder", desc: "Construct 3D cylinder solid", run: () => { actions.setTool("cylinder"); return { message: "Tool set to Cylinder", ok: true, close: true }; } },
   { name: "sphere", desc: "Construct 3D sphere solid", run: () => { actions.setTool("sphere"); return { message: "Tool set to Sphere", ok: true, close: true }; } },
@@ -25,6 +26,7 @@ const COMMANDS: CommandDef[] = [
   { name: "plane", desc: "Insert reference plane", run: () => { actions.setTool("plane"); return { message: "Tool set to Plane", ok: true, close: true }; } },
   { name: "wall", desc: "Draw architectural wall", run: () => { actions.setTool("wall"); return { message: "Tool set to Wall", ok: true, close: true }; } },
 
+  // 2D Sketch Tools
   { name: "sketch", desc: "Enter 2D sketch mode", run: () => { useArcStore.getState().enterSketchMode({ tool: "line" }); return { message: "Entered Sketch Mode", ok: true, close: true }; } },
   { name: "line", desc: "Draw 2D sketch line", run: () => { actions.setTool("line"); return { message: "Tool set to Line", ok: true, close: true }; } },
   { name: "arc", desc: "Draw 2D sketch arc", run: () => { actions.setTool("arc"); return { message: "Tool set to Arc", ok: true, close: true }; } },
@@ -36,6 +38,7 @@ const COMMANDS: CommandDef[] = [
   { name: "trim", desc: "Trim sketch curves", run: () => { actions.setTool("trim"); return { message: "Tool set to Trim", ok: true, close: true }; } },
   { name: "mirror", desc: "Mirror sketch curves", run: () => { actions.setTool("mirror"); return { message: "Tool set to Mirror", ok: true, close: true }; } },
 
+  // 3D Modeling Tools
   {
     name: "extrude",
     desc: "Extrude selected sketch or face",
@@ -52,6 +55,7 @@ const COMMANDS: CommandDef[] = [
   { name: "chamfer", desc: "Bevel selected edge 45°", run: () => { void actions.chamferSelectedEdge(2); return { message: "Chamfer applied (2 cm)", ok: true, close: true }; } },
   { name: "shell", desc: "Hollow solid body", run: () => { void actions.shellSelection(2); return { message: "Shell applied (2 cm wall)", ok: true, close: true }; } },
 
+  // Transform & Measure
   { name: "select", desc: "Selection tool", run: (args) => { if (args[0] === "all") { void actions.selectAll(); return { message: "Selected all items", ok: true }; } actions.setTool("select"); return { message: "Tool set to Select", ok: true, close: true }; } },
   { name: "move", desc: "Move / Rotate transform tool", run: () => { actions.setTool("move"); return { message: "Tool set to Move", ok: true, close: true }; } },
   { name: "rotate", desc: "Rotate transform tool", run: () => { actions.setTool("rotate"); return { message: "Tool set to Rotate", ok: true, close: true }; } },
@@ -59,10 +63,12 @@ const COMMANDS: CommandDef[] = [
   { name: "measure", desc: "Measure distance between points", run: () => { actions.setTool("dimension"); return { message: "Measure tool active", ok: true, close: true }; } },
   { name: "dimension", desc: "Dimension annotation", run: () => { actions.setTool("dimension"); return { message: "Dimension tool active", ok: true, close: true }; } },
 
+  // CSG Booleans
   { name: "union", desc: "Combine selected solids (Boolean Union)", run: () => { void actions.booleanApply("union"); return { message: "Boolean Union applied", ok: true, close: true }; } },
   { name: "subtract", desc: "Cut selected solids (Boolean Difference)", run: () => { void actions.booleanApply("difference"); return { message: "Boolean Difference applied", ok: true, close: true }; } },
   { name: "intersect", desc: "Intersect selected solids", run: () => { void actions.booleanApply("intersection"); return { message: "Boolean Intersection applied", ok: true, close: true }; } },
 
+  // Document & Edit Actions
   { name: "undo", desc: "Undo last change", run: () => { void actions.undo(); return { message: "Undone", ok: true }; } },
   { name: "redo", desc: "Redo last change", run: () => { void actions.redo(); return { message: "Redone", ok: true }; } },
   { name: "delete", desc: "Delete selected items", run: () => { void actions.deleteSelection(); return { message: "Deleted selection", ok: true }; } },
@@ -195,6 +201,7 @@ export function CommandLine() {
       return;
     }
 
+    // Check if it's a tool ID in TOOL_BY_ID
     if (TOOL_BY_ID.has(cmd as ToolId)) {
       actions.setTool(cmd as ToolId);
       const def = TOOL_BY_ID.get(cmd as ToolId);
@@ -275,6 +282,7 @@ export function CommandLine() {
         />
       </div>
 
+      {/* Live Matching Suggestions */}
       {matches.length > 0 && !feedback && (
         <div className="flex flex-col border-t border-base-200/80 p-1.5 font-mono text-[12px]">
           {matches.map((m, idx) => (
@@ -296,6 +304,7 @@ export function CommandLine() {
         </div>
       )}
 
+      {/* Execution feedback */}
       {feedback && (
         <div
           className={cn(

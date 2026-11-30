@@ -96,7 +96,7 @@ export function ModeBanner() {
           {sketchMode && (
             <button
               type="button"
-              title="Normal (Space)"
+              title="Focus plane"
               onClick={() => {
                 const n = useArcStore.getState().sketchPlaneNormal;
                 window.dispatchEvent(
@@ -110,7 +110,7 @@ export function ModeBanner() {
           )}
           <button
             type="button"
-            title="Exit (Esc)"
+            title="Exit"
             onClick={sketchMode ? exitSketchMode : deselectTool}
             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-base-500 transition-colors hover:bg-base-200 hover:text-base-800"
           >
@@ -119,6 +119,7 @@ export function ModeBanner() {
         </div>
       )}
 
+      {/* Compact section view slider */}
       {sectionView && (
         <div className="anim-slide-down pointer-events-auto flex items-center gap-2 rounded-full border border-base-300 bg-base-100 px-3.5 py-1.5 shadow-md">
           <Slice size={13} className="text-accent-500 shrink-0" />
@@ -134,7 +135,7 @@ export function ModeBanner() {
           />
           <button
             type="button"
-            title="Close section view"
+            title="Close"
             onClick={() => setSectionView(false)}
             className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-base-500 hover:bg-base-200 hover:text-base-800"
           >
