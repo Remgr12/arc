@@ -13,8 +13,16 @@ import {
   type Chain,
 } from "./geometry2d";
 
+// ---------------------------------------------------------------------------
+// Sketch edit tools (Shapr3D-style): offset, trim, extend, fillet, mirror.
+// Chains are world-space XZ polylines via chainFromEntity; new entities are
+// created at [0,0,0] with world points, or edited in place via toLocal.
+// ---------------------------------------------------------------------------
+
 type EditToolId = "offset" | "trim" | "extend" | "fillet" | "mirror";
 
+// lib/types.ts unions grow as tools get wired into the store; the shipped id
+// is the string value, so a single boundary cast keeps edit.ts compiling.
 type EditTool = Omit<ToolHandler, "id"> & { id: EditToolId };
 
 function defineTool(tool: EditTool): ToolHandler {
@@ -95,6 +103,7 @@ function distXZ(a: THREE.Vector3, b: THREE.Vector3): number {
   return Math.hypot(a.x - b.x, a.z - b.z);
 }
 
+/** Remove consecutive duplicate points (wrap crossings can emit them). */
 function dedupe(points: THREE.Vector3[]): THREE.Vector3[] {
   const out: THREE.Vector3[] = [];
   for (const p of points) {
@@ -123,6 +132,8 @@ function vertexMarker(center: THREE.Vector3, ctx: ToolContext): THREE.LineLoop {
   return loop;
 }
 
+// --------------------------------------------------------------------- offset
+
 interface OffsetSet {
   id: string;
   entity: EntityData;
@@ -136,6 +147,8 @@ function resetOffset(ctx: ToolContext): void {
   clearDraft(ctx);
 }
 
+/** Signed distance from the first chain's start segment to the cursor; the
+ * offsetPolyline convention makes a cursor on that side land on the preview. */
 function signedOffsetDistance(chain: Chain, cursor: THREE.Vector3): number {
   const a = chain.points[0];
   const b = chain.points[1];
@@ -309,6 +322,7 @@ function pointAtU(points: THREE.Vector3[], u: number, closed: boolean): THREE.Ve
   return new THREE.Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
 }
 
+/** Chain path from parameter a to b; b may exceed n for closed-loop wraps. */
 function rangePath(points: THREE.Vector3[], closed: boolean, a: number, b: number): THREE.Vector3[] {
   const n = points.length;
   const path = [pointAtU(points, a, closed)];
@@ -370,6 +384,8 @@ function trimPlan(chain: Chain, cursor: THREE.Vector3, others: ChainRef[]): Trim
     }
     return { removed, remaining };
   }
+  // No two-sided bracket: the clicked piece may still run to a chain end
+  // (e.g. a T-stop with a single crossing) - trim from the crossing outward.
   if (!chain.closed && hits.length === 1) {
     const h = hits[0].u;
     if (u < h - 1e-3) {
@@ -531,6 +547,8 @@ export const extendTool: ToolHandler = defineTool({
     const g = entity.geometry as Record<string, unknown>;
     if (String(g.type) === "line_curve") {
       if (hover.isStart) {
+        // Start moves instead of end: rebase the line so the far endpoint
+        // (end) stays put while the start lands on the new target.
         const endWorld = hover.chain.points[hover.chain.points.length - 1];
         const end = [endWorld.x - target.x, endWorld.y - target.y, endWorld.z - target.z];
         void ctx.updateGeometry(hover.id, { type: "line_curve", end: end as [number, number, number] });
@@ -600,6 +618,8 @@ function resetFillet(ctx: ToolContext): void {
   clearDraft(ctx);
 }
 
+/** Corner vertices a fillet may address: polyline interiors, all corners of
+ * closed loops (rotation fixes the seam), polygon corners, and rectangle corners. */
 function filletHover(ctx: ToolContext, event: PointerEvent | MouseEvent): VertexHover | null {
   const sp = ctx.screenPoint(event);
   let best: VertexHover | null = null;
@@ -624,6 +644,7 @@ function filletHover(ctx: ToolContext, event: PointerEvent | MouseEvent): Vertex
   return best;
 }
 
+/** Rotate a closed loop so the corner sits at index 1 (an interior slot). */
 function rotateCornerInto(points: THREE.Vector3[], idx: number): { pts: THREE.Vector3[]; idx: number } {
   const n = points.length;
   const shift = (idx - 1 + n) % n;
@@ -666,6 +687,7 @@ function filletPolylineWorld(
   return out;
 }
 
+/** Build the filleted world points for the armed corner at the given radius. */
 function filletResult(
   ctx: ToolContext,
   armed: ArmedFillet,

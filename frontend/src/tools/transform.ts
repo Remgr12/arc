@@ -1,6 +1,13 @@
 import type { ToolHandler, GizmoMode } from "./types";
 import { selectUnderCursor } from "./select";
 
+// ---------------------------------------------------------------------------
+// Transform tools. The viewport attaches a TransformControls gizmo to the
+// primary selection while the tool is active; drags commit through the
+// viewport's gizmo write-back. The handler owns selection, hints and the
+// gizmo mode.
+// ---------------------------------------------------------------------------
+
 function centeredGizmoTool(id: string, mode: GizmoMode, label: string, tip: string): ToolHandler {
   return {
     id: id as ToolHandler["id"],

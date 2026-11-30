@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import type { EntityData } from "../lib/types";
 
+// ---------------------------------------------------------------------------
+// 2D geometry helpers over the XZ ground plane. All "chains" are world-space
+// polylines: [x, y, z] triples where y is usually 0.
+// ---------------------------------------------------------------------------
+
 export interface Chain {
   points: THREE.Vector3[];
   closed: boolean;
@@ -16,6 +21,13 @@ export interface PlaneBasis {
   isHorizontal: boolean;
 }
 
+/**
+ * Standard CAD orthonormal plane basis (Shapr3D / Fusion 360 / SolidWorks style).
+ * - `u`: horizontal axis on screen (perpendicular to world UP (0,1,0) and outward normal N)
+ * - `v`: vertical axis on screen (pointing upwards in the plane, N cross u)
+ * - `normal`: outward plane normal N
+ * - `quat`: rotation matrix mapping local X -> u, local Y -> normal, local Z -> (u cross normal = -v).
+ */
 export function computePlaneBasis(normal: THREE.Vector3, origin: THREE.Vector3): PlaneBasis {
   const n = normal.clone().normalize();
   const isHorizontalTop = Math.abs(n.x) < 1e-4 && Math.abs(n.z) < 1e-4 && n.y > 0.99;
@@ -28,15 +40,22 @@ export function computePlaneBasis(normal: THREE.Vector3, origin: THREE.Vector3):
   if (isHorizontalTop) {
     u = new THREE.Vector3(1, 0, 0);
     v = new THREE.Vector3(0, 0, 1);
-    quat = new THREE.Quaternion();
+    quat = new THREE.Quaternion(); // Identity
   } else if (isHorizontalBottom) {
     u = new THREE.Vector3(1, 0, 0);
     v = new THREE.Vector3(0, 0, -1);
     quat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI);
   } else {
+    // 1) Horizontal on screen: perpendicular to world UP (0,1,0) and plane normal N.
+    // (0,1,0) cross N points right when facing the plane!
     u = new THREE.Vector3(0, 1, 0).cross(n).normalize();
+    // 2) Vertical on screen: points UPWARDS on the plane: N cross u
     v = new THREE.Vector3().crossVectors(n, u).normalize();
 
+    // 3) In local entity space (meshgen.rs):
+    //    Local X is (1, 0, 0) -> u
+    //    Local Y is (0, 1, 0) -> n
+    //    Local Z is (0, 0, 1) -> u cross n (-v)
     const colZ = new THREE.Vector3().crossVectors(u, n).normalize();
     const mat = new THREE.Matrix4().makeBasis(u, n, colZ);
     quat = new THREE.Quaternion().setFromRotationMatrix(mat);
@@ -47,6 +66,7 @@ export function computePlaneBasis(normal: THREE.Vector3, origin: THREE.Vector3):
 
 const EPS = 1e-6;
 
+/** Sample a circle ring into `segments` points (open list, implicit closure). */
 export function ringPoints(center: THREE.Vector3, radius: number, segments = 64): THREE.Vector3[] {
   const out: THREE.Vector3[] = [];
   for (let i = 0; i < segments; i++) {
@@ -56,8 +76,10 @@ export function ringPoints(center: THREE.Vector3, radius: number, segments = 64)
   return out;
 }
 
+/** Extract the world-space polyline of any drawable sketch entity. */
 export function chainFromEntity(entity: EntityData, object: THREE.Object3D | null): Chain | null {
   if (!entity) return null;
+  // Ignore construction / reference geometry for solid operations
   if (entity.name?.startsWith("[C] ")) return null;
   const g = entity.geometry as Record<string, unknown>;
   const type = String(g.type ?? "");
@@ -127,6 +149,7 @@ export function chainFromEntity(entity: EntityData, object: THREE.Object3D | nul
   return { points, closed, entityId: entity.id };
 }
 
+/** Convert world points back to an entity's local space. */
 export function toLocal(object: THREE.Object3D, world: THREE.Vector3[]): [number, number, number][] {
   const inv = new THREE.Matrix4().copy(object.matrixWorld).invert();
   return world.map((p) => {
@@ -141,6 +164,7 @@ export function dist2(a: { x: number; z: number }, b: { x: number; z: number }):
   return dx * dx + dz * dz;
 }
 
+/** Closest point on segment ab to p, with parameter t in [0,1]. */
 export function closestOnSegment(
   p: THREE.Vector3,
   a: THREE.Vector3,
@@ -158,6 +182,7 @@ export function closestOnSegment(
   return { point, t, distance: point.distanceTo(p) };
 }
 
+/** Closest point on a whole chain; returns cumulative parameter u (0..N-1). */
 export function closestOnChain(
   p: THREE.Vector3,
   points: THREE.Vector3[],
@@ -174,6 +199,10 @@ export function closestOnChain(
   return best;
 }
 
+/**
+ * Intersect segments ab and cd in XZ. Returns null when parallel or
+ * non-intersecting; collinear overlaps are ignored.
+ */
 export function segmentIntersection(
   a: THREE.Vector3,
   b: THREE.Vector3,
@@ -190,6 +219,7 @@ export function segmentIntersection(
   return new THREE.Vector3(a.x + r.x * t, a.y, a.z + r.z * t);
 }
 
+/** All intersections of one chain against a set of other chains. */
 export function chainIntersections(
   chain: THREE.Vector3[],
   others: { points: THREE.Vector3[]; entityId: string }[],
@@ -208,6 +238,11 @@ export function chainIntersections(
   return out.sort((p, q) => p.u - q.u);
 }
 
+/**
+ * Offset a polyline by `distance` in XZ. Positive distance offsets to the
+ * left of travel direction for open chains, outward for closed CCW loops.
+ * Uses miter joins with a length clamp to avoid spikes.
+ */
 export function offsetPolyline(
   points: THREE.Vector3[],
   closed: boolean,
@@ -226,6 +261,10 @@ export function offsetPolyline(
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const len = Math.hypot(dx, dz) || 1;
+    // Left normal of travel direction (x, z) is (-z, x)... in XZ with Y up,
+    // left of direction (dx,dz) is (dz, -dx). Verified: direction +X → left is -Z? For Y-up
+    // right-handed coords, "left" when walking along +X is -Z? Walking +X with up +Y,
+    // left hand points to +Z. Use (dz, -dx) for CCW-outward on closed loops.
     normals.push({ x: dz / len, z: -dx / len });
   }
 
@@ -261,10 +300,12 @@ function miterJoin(
   const mz = n1.z + n2.z;
   const lenSq = mx * mx + mz * mz;
   if (lenSq < EPS) {
+    // 180° reversal: use either normal.
     return new THREE.Vector3(p.x + n2.x * distance, p.y, p.z + n2.z * distance);
   }
   const dot = n1.x * n2.x + n1.z * n2.z;
   let scale = distance / (1 + dot);
+  // Clamp the miter spike (|scale| * |m| is the corner-to-miter length).
   const miterLen = Math.abs(scale) * Math.sqrt(lenSq);
   const limit = miterLimit * Math.abs(distance);
   if (miterLen > limit && limit > EPS) {
@@ -273,6 +314,9 @@ function miterJoin(
   return new THREE.Vector3(p.x + mx * scale, p.y, p.z + mz * scale);
 }
 
+/**
+ * Circumcircle of three points in XZ. Returns null for collinear input.
+ */
 export function circumcircle(
   a: THREE.Vector3,
   b: THREE.Vector3,
@@ -291,6 +335,7 @@ export function circumcircle(
 
 const norm360 = (deg: number) => ((deg % 360) + 360) % 360;
 
+/** Fit an arc through start → mid → end. Returns kernel arc_curve params. */
 export function arcThrough3(
   start: THREE.Vector3,
   mid: THREE.Vector3,
@@ -304,12 +349,15 @@ export function arcThrough3(
   const a1 = angleOf(end);
   const dMid = norm360(am - a0);
   const dEnd = norm360(a1 - a0);
+  // Sweep from a0 that passes through mid. gen_arc interpolates linearly, so
+  // a negative (end - start) yields a clockwise sweep.
   let sweep = dEnd;
   if (dMid > dEnd) sweep = dEnd - 360;
   if (Math.abs(sweep) < 0.01) return null;
   return { center: cc.center, radius: cc.radius, startAngle: a0, endAngle: a0 + sweep };
 }
 
+/** Resample a closed loop to exactly `n` points by arc-length parameter. */
 export function resampleLoop(points: THREE.Vector3[], n: number): THREE.Vector3[] {
   const m = points.length;
   if (m === 0 || n <= 0) return [];
@@ -337,6 +385,7 @@ export function resampleLoop(points: THREE.Vector3[], n: number): THREE.Vector3[
   return out;
 }
 
+/** Signed area of a closed XZ polygon (positive = CCW when viewed from +Y). */
 export function polygonAreaXZ(points: THREE.Vector3[]): number {
   let area = 0;
   for (let i = 0; i < points.length; i++) {
@@ -347,6 +396,7 @@ export function polygonAreaXZ(points: THREE.Vector3[]): number {
   return area / 2;
 }
 
+/** Point-in-polygon test in XZ (ray casting). */
 export function pointInPolygon(p: THREE.Vector3, poly: THREE.Vector3[]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -361,14 +411,21 @@ export function pointInPolygon(p: THREE.Vector3, poly: THREE.Vector3[]): boolean
   return inside;
 }
 
+/** Mirror points across an infinite line through a with direction d. */
 export function mirrorPoint(p: THREE.Vector3, a: THREE.Vector3, d: THREE.Vector3): THREE.Vector3 {
   const len2 = d.x * d.x + d.z * d.z;
   if (len2 < EPS) return p.clone();
+  // Projection of (p - a) onto d.
   const t = ((p.x - a.x) * d.x + (p.z - a.z) * d.z) / len2;
   const foot = new THREE.Vector3(a.x + d.x * t, p.y, a.z + d.z * t);
   return new THREE.Vector3(2 * foot.x - p.x, p.y, 2 * foot.z - p.z);
 }
 
+/**
+ * Fillet the corner at `index` of a polyline with the given radius.
+ * Returns replacement points for the corner (tangent points + arc samples),
+ * or null when the fillet is impossible.
+ */
 export function filletCorner(
   points: THREE.Vector3[],
   index: number,
@@ -388,7 +445,7 @@ export function filletCorner(
   d1.divideScalar(l1);
   d2.divideScalar(l2);
   const cross = d1.x * d2.z - d1.z * d2.x;
-  if (Math.abs(cross) < 1e-4) return null;
+  if (Math.abs(cross) < 1e-4) return null; // collinear
   const interior = Math.PI - Math.acos(Math.max(-1, Math.min(1, d1.dot(d2))));
   const maxR = Math.min(l1, l2) * Math.tan(interior / 2);
   const r = Math.min(radius, maxR * 0.98);
@@ -396,6 +453,7 @@ export function filletCorner(
   const t = r / Math.tan(interior / 2);
   const tanA = new THREE.Vector3(p.x - d1.x * t, p.y, p.z - d1.z * t);
   const tanB = new THREE.Vector3(p.x + d2.x * t, p.y, p.z + d2.z * t);
+  // Arc center: offset both tangents by r toward the interior.
   const n1 = new THREE.Vector3(-d1.z, 0, d1.x).multiplyScalar(cross > 0 ? r : -r);
   const n2 = new THREE.Vector3(-d2.z, 0, d2.x).multiplyScalar(cross > 0 ? r : -r);
   const c1 = new THREE.Vector3(tanA.x + n1.x, p.y, tanA.z + n1.z);
@@ -413,6 +471,10 @@ export function filletCorner(
   return { trimStart: t, trimEnd: t, arc };
 }
 
+/**
+ * Compute the 2D intersection point between two line segments (p1 -> p2) and (p3 -> p4).
+ * Returns the intersection point [u, v] if the segments cross (with small tolerance), or null.
+ */
 export function intersectSegments2D(
   p1: [number, number],
   p2: [number, number],
@@ -426,7 +488,7 @@ export function intersectSegments2D(
   const d2y = p4[1] - p3[1];
 
   const cross = d1x * d2y - d1y * d2x;
-  if (Math.abs(cross) < 1e-8) return null;
+  if (Math.abs(cross) < 1e-8) return null; // parallel or collinear
 
   const dx = p3[0] - p1[0];
   const dy = p3[1] - p1[1];
@@ -440,6 +502,7 @@ export function intersectSegments2D(
   return null;
 }
 
+/** Project point P onto segment (A -> B). Returns closest point Q, parameter t in [0, 1], and distSq. */
 export function projectPointToSegment2D(
   p: [number, number],
   a: [number, number],
@@ -459,10 +522,12 @@ export function projectPointToSegment2D(
   return { point: [qx, qy], t, distSq };
 }
 
+/** Standard polar tracking increments in degrees (AutoCAD / CADCraft style). */
 export const POLAR_TRACKING_ANGLES = [
   0, 30, 45, 60, 90, 120, 135, 150, 180, -30, -45, -60, -90, -120, -135, -150,
 ];
 
+/** Snap an angle (degrees) to the closest polar tracking angle within threshold. */
 export function snapPolarAngle(deg: number, thresholdDeg = 3.5): number | null {
   for (const target of POLAR_TRACKING_ANGLES) {
     let diff = Math.abs(deg - target);

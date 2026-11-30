@@ -3,6 +3,11 @@ import type { ToolContext, ToolHandler } from "./types";
 import { evalMathExpr } from "./sketch";
 import { useArcStore } from "../lib/store";
 
+// ---------------------------------------------------------------------------
+// Primitive creation tools. Click-click (or drag) sets the footprint; box,
+// cylinder and cone add a third "height" step driven by cursor height.
+// ---------------------------------------------------------------------------
+
 interface PrimState {
   anchor: THREE.Vector3 | null;
   second: THREE.Vector3 | null;
@@ -61,6 +66,7 @@ function decoratePreviewMesh(mesh: THREE.Mesh, ctx: ToolContext, withEdges = tru
   return mesh;
 }
 
+/** Cursor height above the base point using a camera-facing vertical plane, snapped to dimSnapStep. */
 function cursorHeight(ctx: ToolContext, event: PointerEvent | MouseEvent, base: THREE.Vector3): number {
   const forward = new THREE.Vector3();
   ctx.camera.getWorldDirection(forward);
@@ -112,6 +118,8 @@ interface Built {
   preview: THREE.Object3D;
   label: string;
 }
+
+// ------------------------------------------------------------------- simple
 
 function makeSimpleTool(
   id: "sphere" | "torus" | "plane",
@@ -314,6 +322,8 @@ export const planeTool = makeSimpleTool("plane", (a, b, ctx) => {
     label: `${Math.round(w * 100) / 100} × ${Math.round(d * 100) / 100} ${u}`,
   };
 });
+
+// ------------------------------------------------------- two-stage (height)
 
 interface HeightTool {
   id: "box" | "cylinder" | "cone";

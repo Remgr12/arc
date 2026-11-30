@@ -4,6 +4,13 @@ import { useArcStore } from "../lib/store";
 import type { RefObject } from "../lib/types";
 import { facePlaneInfo } from "./topology";
 
+// ---------------------------------------------------------------------------
+// Selection tool. Click picks (face/edge first, whole entity as fallback),
+// Shift toggles, empty space rubber-band marquee. The move tool derives from
+// the same helpers and adds the translate gizmo.
+// ---------------------------------------------------------------------------
+
+/** Compose the entity-id list after toggling/additive face/edge selection. */
 function commitRefSelection(
   refObj: RefObject | null,
   event: PointerEvent,
@@ -33,6 +40,8 @@ function commitRefSelection(
 }
 
 export function selectUnderCursor(event: PointerEvent, ctx: ToolContext): void {
+  // Check nearby edges first (since edges lie on face boundaries), then tagged
+  // faces, then whole entities. Failing all three falls back to the marquee.
   const edge = ctx.pickEdge(event, 7);
   if (edge) {
     commitRefSelection(

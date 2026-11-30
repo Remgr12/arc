@@ -3,6 +3,13 @@ import type { ToolContext, ToolHandler } from "./types";
 import { arcThrough3, computePlaneBasis, type PlaneBasis } from "./geometry2d";
 import { useArcStore } from "../lib/store";
 
+// ---------------------------------------------------------------------------
+// Sketch draw tools. All follow the same interaction model:
+//   click to set points (click-click), or press-drag-release to size;
+//   Shift constrains to axes; Esc cancels; Enter finishes multi-point tools.
+//   Supports live numeric keyboard entry while drawing!
+// ---------------------------------------------------------------------------
+
 interface ClickState {
   anchor: THREE.Vector3 | null;
   lastCursor: THREE.Vector3 | null;
@@ -23,6 +30,7 @@ function freshState(): ClickState {
   };
 }
 
+/** Safely evaluate math expressions like "25.4 * 2" or "100 / 4 + 5" for in-place dimension entry. */
 export function evalMathExpr(input: string): number | null {
   const clean = input.trim().replace(/,/g, ".");
   if (!clean) return null;
@@ -33,6 +41,7 @@ export function evalMathExpr(input: string): number | null {
       return val;
     }
   } catch {
+    // incomplete expression while typing
   }
   return null;
 }
@@ -75,6 +84,7 @@ async function createSketchEntity(
   return id;
 }
 
+/** Constrain `p` to the dominant axis (`u` or `v`) of `from` when shift is held. */
 function ortho(from: THREE.Vector3, p: THREE.Vector3, shift: boolean): THREE.Vector3 {
   if (!shift) return p;
   const basis = activePlaneBasis(from);
@@ -162,15 +172,25 @@ export function previewRing(
   return loop;
 }
 
+// ---------------------------------------------------------------------- line
+
+/** Snap to any existing sketch vertex, intersection, quadrant, perpendicular, or polar ray so geometry connects cleanly. */
 function snapToSketchVertex(
   raw: THREE.Vector3,
   ctx: ToolContext,
   chainPoints: THREE.Vector3[] = [],
   anchor?: THREE.Vector3 | null,
 ): THREE.Vector3 {
+  // Use the full CAD precision snapping engine with active chain vertices prioritized
   return ctx.snap(raw, { anchor, extraPoints: chainPoints }).point;
 }
 
+/**
+ * Inspect all open `line_curve` and open `polyline_curve` entities in the scene.
+ * If the newly added segment completes a closed cycle of >= 3 vertices, merge
+ * those connected segments into a single closed `polyline_curve` so it immediately
+ * gets a shaded, extrudable face (Shapr3D style).
+ */
 async function tryMergeClosedLineLoop(
   ctx: ToolContext,
   seedEntityId: string,
@@ -219,6 +239,7 @@ async function tryMergeClosedLineLoop(
   const targetStart = seed.pts[0];
   const initialEnd = seed.pts[seed.pts.length - 1];
 
+  // DFS from `initialEnd` back to `targetStart` using other open segments
   const visited = new Set<string>([seed.id]);
   const dfs = (
     cur: THREE.Vector3,
@@ -260,6 +281,7 @@ async function tryMergeClosedLineLoop(
   const loop = dfs(initialEnd, [...seed.pts], [seed.id]);
   if (!loop || loop.pts.length < 3) return false;
 
+  // Ensure exact closure [p0, p1, ..., p0]
   const closedPts = [...loop.pts];
   if (closedPts[0].distanceTo(closedPts[closedPts.length - 1]) <= tol) {
     closedPts[closedPts.length - 1] = closedPts[0].clone();
@@ -308,6 +330,7 @@ function makeLineTool(id: "line" | "polyline"): ToolHandler {
     draftPreview(target, ctx);
     const u = ctx.settings.unitLabel;
 
+    // SolveSpace-style Auto-constraint inference
     const basis = activePlaneBasis(from);
     const delta = target.clone().sub(from);
     const du = delta.dot(basis.u);
@@ -332,6 +355,8 @@ function makeLineTool(id: "line" | "polyline"): ToolHandler {
       const from = points[points.length - 1];
       if (distXZ(from, target) <= 1e-4) return;
 
+      // If this segment closes the current chain of >= 3 points back to points[0],
+      // replace the chain's individual lines with a closed extrudable polyline face!
       if (points.length >= 3 && distXZ(target, points[0]) <= closeTol) {
         const closedChain = [...points, points[0].clone()].map(
           (p) => [p.x, p.y, p.z] as [number, number, number],
@@ -555,6 +580,8 @@ function makeLineTool(id: "line" | "polyline"): ToolHandler {
 
 export const lineTool = makeLineTool("line");
 export const polylineTool = makeLineTool("polyline");
+
+// ----------------------------------------------------------------- rectangle
 
 let rect = freshState();
 
