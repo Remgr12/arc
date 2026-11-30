@@ -3,6 +3,11 @@ import { cn } from "./ui";
 
 const fmt = (n: number) => Math.round(n * 10) / 10;
 
+// ---------------------------------------------------------------------------
+// Bottom-center contextual status pill: what tools tell the user right now,
+// plus live cursor coordinates. StatusBar keeps only counts / toggles.
+// ---------------------------------------------------------------------------
+
 export function StatusPill() {
   const statusMessage = useArcStore((s) => s.statusMessage);
   const scene = useArcStore((s) => s.scene);
@@ -38,7 +43,7 @@ export function StatusPill() {
             {selectionCount === 1 ? "" : "s"}
           </span>
         )}
-        <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-base-500" title="Cursor position">
+        <span className="shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums text-base-500">
           {fmt(cursorWorld[0])} · {fmt(cursorWorld[2])}
         </span>
       </div>

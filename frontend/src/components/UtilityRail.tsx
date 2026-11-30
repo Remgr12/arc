@@ -11,6 +11,18 @@ import { useArcStore } from "../lib/store";
 import { ipc } from "../lib/ipc";
 import { cn } from "./ui";
 
+// ---------------------------------------------------------------------------
+// Shapr3D Right-Side Floating Controls (Screenshots 192241 – 192529):
+// 1. Top-Right Vertical Pill (next to the 3D ViewCube):
+//    - Snap Magnet toggle
+//    - Tiny stacked `2` / `cm` grid scale box (cycles 1, 2, 5, 10 cm)
+//    - Axes / Grid visibility toggle
+// 2. Below ViewCube Shapr3D Rows (label pill on left + icon button on right):
+//    - Display Modes
+//    - Screenshot
+//    - History (hides/shows the right-hand History & Inspector sidebar)
+// ---------------------------------------------------------------------------
+
 function RightShaprRow({
   icon,
   label,
@@ -117,7 +129,7 @@ export function UtilityRail() {
           onClick={toggleSnap}
           aria-label={snapOn ? "Disable snapping" : "Enable snapping"}
           aria-pressed={snapOn}
-          title={snapOn ? "Snap ON (click to disable)" : "Snap OFF (click to enable)"}
+          title={snapOn ? "Snap on" : "Snap off"}
           className={cn(
             "flex h-8.5 w-8.5 items-center justify-center rounded-xl transition-colors",
             snapOn
@@ -128,11 +140,12 @@ export function UtilityRail() {
           <Magnet size={16} strokeWidth={1.9} />
         </button>
 
+        {/* Stacked "2 / cm" grid scale indicator box */}
         <button
           type="button"
           onClick={cycleGridSize}
           aria-label={`Grid scale: ${gridSize} ${unit} (click to cycle)`}
-          title="Grid scale (click to cycle 1 / 2 / 5 / 10)"
+          title="Grid size"
           className="flex h-9 w-8.5 flex-col items-center justify-center rounded-xl border border-base-300 bg-base-200/80 leading-none text-base-800 transition-colors hover:border-accent-500/60 hover:text-accent-500"
         >
           <span className="font-mono text-[11.5px] font-bold leading-none">
@@ -148,7 +161,7 @@ export function UtilityRail() {
           onClick={toggleGrid}
           aria-label={gridOn ? "Hide grid and axes" : "Show grid and axes"}
           aria-pressed={gridOn}
-          title={gridOn ? "Grid & Axes visible" : "Grid & Axes hidden"}
+          title={gridOn ? "Grid visible" : "Grid hidden"}
           className={cn(
             "flex h-8.5 w-8.5 items-center justify-center rounded-xl transition-colors",
             gridOn
@@ -160,6 +173,7 @@ export function UtilityRail() {
         </button>
       </div>
 
+      {/* 2. Below ViewCube Shapr3D Rows (Display Modes, Screenshot, History) */}
       <div className="pointer-events-none absolute right-3 top-[164px] z-30 flex flex-col items-end gap-1.5">
         <div className="relative">
           {modesOpen && (

@@ -7,6 +7,7 @@ const fmt = (n: number) => Math.round(n * 10) / 10;
 const SNAP_STEPS = [1, 2, 5, 10, 0.5];
 const GRID_STEPS = [1, 2, 5, 10];
 
+/** Toggles a boolean settings flag through the backend, mirroring SettingsDialog. */
 function toggleSetting(key: "snap_enabled" | "show_grid") {
   const settings = useArcStore.getState().settings;
   if (!settings) return;

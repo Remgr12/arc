@@ -14,6 +14,7 @@ import { useArcStore } from "../lib/store";
 import { Button, SelectField } from "./ui";
 import { useWindowControlsStyle, detectPlatform, type WindowControlsStyle } from "../lib/platform";
 
+/** Appearance section of the settings dialog: pick, import, export themes. */
 export function ThemeSettings() {
   const custom = useThemeStore((s) => s.custom);
   const activeId = useThemeStore((s) => s.activeId);
@@ -147,7 +148,7 @@ export function ThemeSettings() {
         <Button onClick={() => void exportActive()}>
           <Download size={13} /> Export
         </Button>
-        <Button onClick={duplicateActive} title="Create an editable copy of the current theme">
+        <Button onClick={duplicateActive}>
           <Plus size={13} /> New from current
         </Button>
       </div>
