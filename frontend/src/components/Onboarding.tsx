@@ -56,7 +56,6 @@ export function Onboarding() {
       setStep(2);
       return;
     }
-    // Workspace is committed; land on the dashboard behind the modal.
     useArcStore.getState().setOnboardingOpen(false);
   };
 

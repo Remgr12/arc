@@ -3,15 +3,6 @@ import { ipc } from "../lib/ipc";
 import { getActiveStorey } from "./architecture";
 import type { EntityData } from "../lib/types";
 
-// ---------------------------------------------------------------------------
-// Traditional BIM Sketch Mode / Boundary Edit System
-// Modeled after Revit & BIMCraft:
-// - Footprint boundary loop validation & area diagnostics
-// - Target BIM element selection (Floor Slab, Roof, Ceiling, Room Space)
-// - One-click "Pick Walls" tracing
-// - Commit (Finish Edit Mode) & Cancel (Discard Edit Mode)
-// ---------------------------------------------------------------------------
-
 export type BimSketchTarget = "slab" | "roof" | "ceiling" | "room" | "extrude";
 
 export interface BoundaryDiagnostic {
@@ -48,7 +39,6 @@ interface Segment {
   end: [number, number];
 }
 
-/** Extracts closed boundary polygon loops from all sketch entities on the active plane. */
 export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnostic {
   const sketchEntities = entities.filter(
     (e) =>
@@ -75,7 +65,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
     const tx = e.transform?.position?.[0] ?? 0;
     const tz = e.transform?.position?.[2] ?? 0;
 
-    // 1. Rectangle
     if (e.kind === "rectangle" || e.kind === "rectangle_curve") {
       const w = Number(g.width) || 100;
       const d = Number(g.depth) || 100;
@@ -88,7 +77,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
       continue;
     }
 
-    // 2. Regular Polygon
     if (e.kind === "polygon" || e.kind === "polygon_curve") {
       const r = Number(g.radius) || 50;
       const sides = Math.max(3, Number(g.sides) || 6);
@@ -101,7 +89,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
       continue;
     }
 
-    // 3. Circle (discretized to 32 boundary vertices)
     if (e.kind === "circle" || e.kind === "circle_curve") {
       const r = Number(g.radius) || 50;
       const pts: [number, number][] = [];
@@ -113,7 +100,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
       continue;
     }
 
-    // 4. Polyline
     if (e.kind === "polyline" || e.kind === "polyline_curve") {
       const pts = (g.points as [number, number, number][]) ?? [];
       if (pts.length >= 3) {
@@ -121,7 +107,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
         const pLast = pts[pts.length - 1];
         const dist = Math.hypot(pFirst[0] - pLast[0], pFirst[2] - pLast[2]);
         if (dist < 1.0) {
-          // Closed polyline loop
           const loop: [number, number][] = pts
             .slice(0, pts.length - 1)
             .map((p) => [p[0] + tx, p[2] + tz]);
@@ -129,7 +114,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
           continue;
         }
       }
-      // Open polyline: decompose into segments
       for (let i = 0; i < pts.length - 1; i++) {
         segments.push({
           start: [pts[i][0] + tx, pts[i][2] + tz],
@@ -139,7 +123,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
       continue;
     }
 
-    // 5. Line segments
     if (e.kind === "line" || e.kind === "line_curve") {
       const end = (g.end as [number, number, number]) ?? [0, 0, 0];
       segments.push({
@@ -149,9 +132,8 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
     }
   }
 
-  // 6. Chain connected segments into closed loops
   const remaining = [...segments];
-  const tol = 3.0; // 3cm endpoint connection tolerance
+  const tol = 3.0;
 
   while (remaining.length > 0) {
     const first = remaining.shift()!;
@@ -162,12 +144,11 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
       extended = false;
       const tail = chain[chain.length - 1];
 
-      // Check if tail connects back to the start of the chain (loop closed!)
       if (
         chain.length >= 3 &&
         Math.hypot(tail[0] - chain[0][0], tail[1] - chain[0][1]) < tol
       ) {
-        chain.pop(); // remove duplicate closing point
+        chain.pop();
         closedLoops.push(chain);
         break;
       }
@@ -191,7 +172,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
       }
     }
 
-    // Final check for chain loop closure
     if (chain.length >= 3) {
       const tail = chain[chain.length - 1];
       if (Math.hypot(tail[0] - chain[0][0], tail[1] - chain[0][1]) < tol) {
@@ -218,7 +198,6 @@ export function extractClosedBoundaries(entities: EntityData[]): BoundaryDiagnos
   };
 }
 
-/** Commits the sketch boundary into a finished BIM element on the active storey. */
 export async function commitBimBoundary(target: BimSketchTarget): Promise<{
   success: boolean;
   name?: string;
@@ -239,7 +218,6 @@ export async function commitBimBoundary(target: BimSketchTarget): Promise<{
     };
   }
 
-  // Pick largest closed loop as the primary footprint
   const polygon = diag.closedLoops.reduce((largest, curr) =>
     shoelaceAreaM2(curr) > shoelaceAreaM2(largest) ? curr : largest,
   );
@@ -347,7 +325,6 @@ export async function commitBimBoundary(target: BimSketchTarget): Promise<{
     );
   }
 
-  // Clean up temporary sketch boundary entities (Revit / BIMCraft clean exit)
   const sketchIds = diag.sketchEntities.map((e) => e.id);
   if (sketchIds.length > 0) {
     await ipc.deleteEntities(docId, sketchIds);
@@ -359,7 +336,6 @@ export async function commitBimBoundary(target: BimSketchTarget): Promise<{
   return { success: true, name: entityName, areaM2 };
 }
 
-/** Discards the sketch boundary entities and exits sketch mode. */
 export async function cancelBimBoundary(): Promise<void> {
   const st = useArcStore.getState();
   const docId = st.overview?.active;
@@ -372,7 +348,6 @@ export async function cancelBimBoundary(): Promise<void> {
   useArcStore.getState().setStatusMessage("Discarded sketch boundary");
 }
 
-/** "Pick Walls": Traces existing wall perimeters on the active storey into a sketch boundary. */
 export async function traceWallsToBoundary(): Promise<{ success: boolean; message: string }> {
   const st = useArcStore.getState();
   const scene = st.scene;
@@ -381,14 +356,12 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
 
   const storey = getActiveStorey();
 
-  // Find wall entities on the active storey
   let wallEntities = (scene.entities ?? []).filter((e) => {
     if (e.kind !== "wall" || e.visible === false) return false;
     const ty = e.transform?.position?.[1] ?? 0;
     return Math.abs(ty - storey.elevation) < 100;
   });
 
-  // Fallback to all visible walls if none found on active storey elevation
   if (wallEntities.length === 0) {
     wallEntities = (scene.entities ?? []).filter((e) => e.kind === "wall" && e.visible !== false);
   }
@@ -400,7 +373,6 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
     };
   }
 
-  // Extract all individual wall segments in world XZ coordinates
   interface WallSeg {
     start: [number, number];
     end: [number, number];
@@ -425,10 +397,9 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
     return { success: false, message: "No valid wall segments found." };
   }
 
-  // Topological chaining of wall segments into closed loops
   const remaining = [...wallSegments];
   const loops: [number, number][][] = [];
-  const chainTol = 60; // 60cm connection tolerance for wall joints / miters
+  const chainTol = 60;
 
   while (remaining.length > 0) {
     const first = remaining.shift()!;
@@ -439,7 +410,6 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
       extended = false;
       const tail = chain[chain.length - 1];
 
-      // Check if tail connects back to start of chain
       if (chain.length >= 3 && Math.hypot(tail[0] - chain[0][0], tail[1] - chain[0][1]) < chainTol) {
         break;
       }
@@ -472,7 +442,6 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
     }
 
     if (chain.length >= 3) {
-      // Close chain if needed
       const tail = chain[chain.length - 1];
       if (Math.hypot(tail[0] - chain[0][0], tail[1] - chain[0][1]) < chainTol) {
         chain[chain.length - 1] = [chain[0][0], chain[0][1]];
@@ -490,7 +459,6 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
     };
   }
 
-  // Ensure BIM sketch mode is entered on active storey
   if (!st.sketchMode) {
     st.enterSketchMode({
       height: storey.elevation,
@@ -501,7 +469,6 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
     });
   }
 
-  // Create boundary line segments for each loop
   let createdCount = 0;
   for (const loop of loops) {
     for (let i = 0; i < loop.length - 1; i++) {
@@ -532,19 +499,13 @@ export async function traceWallsToBoundary(): Promise<{ success: boolean; messag
   return { success: true, message: `Traced ${wallEntities.length} walls into closed boundary` };
 }
 
-// ---------------------------------------------------------------------------
-// Planar Straight-Line Graph (PSLG) Face Finder (inspired by BIMCraft)
-// Finds enclosed rooms and building perimeter from any set of 2D wall lines.
-// ---------------------------------------------------------------------------
-
 export interface PlanarFace {
-  polygon: [number, number][]; // in XZ
+  polygon: [number, number][];
   areaM2: number;
   perimeterM: number;
   isExterior: boolean;
 }
 
-/** Splits segments at all mutual crossing points and T-junction intersections. */
 export function splitPlanarSegments(
   segs: [[number, number], [number, number]][],
   tol = 1.0,
@@ -564,7 +525,6 @@ export function splitPlanarSegments(
       const dz2 = p4[1] - p3[1];
       const denom = dx1 * dz2 - dz1 * dx2;
 
-      // Check endpoints of j on segment i
       for (const q of [p3, p4]) {
         const t = Math.max(0, Math.min(1, ((q[0] - p1[0]) * dx1 + (q[1] - p1[1]) * dz1) / len1Sq));
         const projX = p1[0] + t * dx1;
@@ -574,7 +534,6 @@ export function splitPlanarSegments(
         }
       }
 
-      // Check endpoints of i on segment j
       const len2Sq = dx2 * dx2 + dz2 * dz2;
       if (len2Sq > 1e-4) {
         for (const q of [p1, p2]) {
@@ -587,7 +546,6 @@ export function splitPlanarSegments(
         }
       }
 
-      // Proper crossing
       if (Math.abs(denom) > 1e-6) {
         const t1 = ((p3[0] - p1[0]) * dz2 - (p3[1] - p1[1]) * dx2) / denom;
         const t2 = ((p3[0] - p1[0]) * dz1 - (p3[1] - p1[1]) * dx1) / denom;
@@ -616,7 +574,6 @@ export function splitPlanarSegments(
   return out;
 }
 
-/** Finds all planar faces (enclosed rooms and exterior boundary) from a set of 2D line segments. */
 export function findPlanarFaces(
   rawSegs: [[number, number], [number, number]][],
   tol = 25.0,
@@ -727,7 +684,6 @@ export function findPlanarFaces(
   return faces;
 }
 
-/** Check if 2D point [x, z] is inside polygon. */
 export function isPointInsidePoly2D(p: [number, number], poly: [number, number][]): boolean {
   let inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -742,9 +698,6 @@ export function isPointInsidePoly2D(p: [number, number], poly: [number, number][
   return inside;
 }
 
-/**
- * Finds the smallest enclosed room face containing the 2D cursor point [x, z].
- */
 export function findEnclosedRoomAt(
   p: [number, number],
   wallEntities: EntityData[],
@@ -790,9 +743,6 @@ export function findEnclosedRoomAt(
   return bestFace;
 }
 
-/**
- * Finds the overall building exterior footprint loop from all walls on the storey.
- */
 export function findBuildingFootprint(
   wallEntities: EntityData[],
   elevation?: number,
@@ -822,7 +772,6 @@ export function findBuildingFootprint(
   if (segs.length < 3) return null;
 
   const allFaces = findPlanarFaces(segs, tol);
-  // The exterior face has the largest absolute area or is marked isExterior
   const exterior = allFaces.find((f) => f.isExterior) ?? allFaces.sort((a, b) => b.areaM2 - a.areaM2)[0];
   return exterior ?? null;
 }

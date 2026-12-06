@@ -73,8 +73,6 @@ function buildDimSpecs(
     const delta = clamped - curVal;
     updateGeom({ [key]: clamped });
 
-    // If the user has a specific face selected that controls this parameter,
-    // shift the entity along the face normal so the opposite face stays fixed.
     if (activeFace && activeFace.kind === key && activeFace.recenters && Math.abs(delta) > 1e-6) {
       const q = new THREE.Quaternion(
         entity.transform.rotation[0],
@@ -204,7 +202,6 @@ function buildDimSpecs(
       apply: (v) => updateGeom({ sides: Math.max(3, Math.min(64, Math.round(v))) }),
     });
   }
-  // 2D Line length editing
   if (geom.type === "line_curve" && Array.isArray(geom.end) && geom.end.length === 3) {
     const [dx, dy, dz] = geom.end as [number, number, number];
     const len = Math.hypot(dx, dy, dz);
@@ -326,12 +323,6 @@ function DimPill({
   );
 }
 
-/**
- * Floating bottom-center Selection & Dimension HUD inside the viewport.
- * Lets the user click a face/edge/entity first and immediately get contextual
- * actions (Extrude Face, Offset Face, Sketch on Face, Fillet Edge) alongside
- * live +/- and click-to-type dimension pills.
- */
 export function SelectionHud() {
   const overview = useArcStore((s) => s.overview);
   const scene = useArcStore((s) => s.scene);
@@ -443,7 +434,6 @@ export function SelectionHud() {
 
   return (
     <div className="anim-slide-up pointer-events-none absolute bottom-3 left-1/2 z-30 flex max-w-[calc(100vw-340px)] -translate-x-1/2 flex-col items-center gap-1.5">
-      {/* Multi-selection live clearance, delta, and boolean bar */}
       {multiInfo && (
         <div className="anim-slide-up pointer-events-auto flex flex-wrap items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-3.5 py-1 text-[11px] shadow-md backdrop-blur-md">
           <span className="font-semibold text-accent-400 shrink-0">
@@ -565,7 +555,6 @@ export function SelectionHud() {
         </div>
       )}
 
-      {/* Optional parameter sub-bar for Shell, Chamfer, or Pattern */}
       {subPanel === "shell" && (
         <div className="anim-slide-up pointer-events-auto flex items-center gap-2 rounded-xl border border-base-300 bg-base-100 px-3 py-1.5 text-[11.5px] shadow-md">
           <Box size={13} className="text-accent-500" />
@@ -749,7 +738,6 @@ export function SelectionHud() {
       )}
 
       <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-xl border border-base-300 bg-base-100 px-3.5 py-1.5 shadow-md">
-        {/* Selection badge */}
         <div className="flex max-w-[170px] items-center gap-1.5 pr-1">
           <span className="truncate text-[12px] font-semibold text-base-800">
             {isFace
@@ -760,7 +748,6 @@ export function SelectionHud() {
           </span>
         </div>
 
-        {/* Plane quick action: Sketch on Plane */}
         {entity && (entity.kind === "plane" || (entity.geometry as Record<string, unknown>)?.type === "plane") && !isFace && !isEdge && (
           <>
             <span className="h-4 w-px bg-base-200" />
@@ -792,7 +779,6 @@ export function SelectionHud() {
           </>
         )}
 
-        {/* Face-first quick actions */}
         {isFace && (
           <>
             <span className="h-4 w-px bg-base-200" />
@@ -864,7 +850,6 @@ export function SelectionHud() {
           </>
         )}
 
-        {/* Edge-first quick actions */}
         {isEdge && (
           <>
             <span className="h-4 w-px bg-base-200" />
@@ -899,7 +884,6 @@ export function SelectionHud() {
           </>
         )}
 
-        {/* Solid body quick actions (Shell + Pattern) when whole solid is selected */}
         {!isSketch && !isFace && !isEdge && (
           <>
             <span className="h-4 w-px bg-base-200" />
@@ -950,7 +934,6 @@ export function SelectionHud() {
           </>
         )}
 
-        {/* Sketch-first quick action */}
         {isSketch && !isFace && !isEdge && (
           <>
             <span className="h-4 w-px bg-base-200" />
@@ -995,7 +978,6 @@ export function SelectionHud() {
                 Extrude
               </button>
 
-              {/* SolveSpace-style rapid geometric constraints with Lucide icons */}
               {(entity.kind === "line" || entity.kind === "line_curve" || entity.kind === "polyline_curve") && (
                 <>
                   <button
@@ -1027,7 +1009,6 @@ export function SelectionHud() {
                 </button>
               )}
 
-              {/* Construction toggle (X key) */}
               <button
                 type="button"
                 onClick={() => void actions.toggleConstruction()}
@@ -1045,7 +1026,6 @@ export function SelectionHud() {
           </>
         )}
 
-        {/* Live editable dimensions */}
         {dims.length > 0 && (
           <>
             <span className="h-4 w-px bg-base-200" />
@@ -1057,7 +1037,6 @@ export function SelectionHud() {
           </>
         )}
 
-        {/* Live bounding box dimensions */}
         {bbox && (
           <>
             <span className="h-4 w-px bg-base-200" />

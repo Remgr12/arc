@@ -286,7 +286,6 @@ function LayerRow({
   );
 }
 
-/** Right panel: tabbed browser for scene Items, Layers, and Open Documents. */
 export function ProjectPanel() {
   const overview = useArcStore((s) => s.overview);
   const scene = useArcStore((s) => s.scene);

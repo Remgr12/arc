@@ -52,9 +52,7 @@ interface ArcState {
   sketchPlaneOrigin: [number, number, number];
   sketchPlaneLabel: string;
   polygonSides: number;
-  /** Dimension & drag snap increment in world units (cm). 0 = free. */
   dimSnapStep: number;
-  /** Laptop performance mode: disables shadows, IBL, and caps DPR at 1.0. */
   lowSpecMode: boolean;
   archViewMode: "3d" | "floorplan" | "section" | "elevation";
   setArchViewMode: (mode: "3d" | "floorplan" | "section" | "elevation") => void;
@@ -62,9 +60,7 @@ interface ArcState {
   setBimSketchTarget: (target: "slab" | "roof" | "ceiling" | "room" | "extrude") => void;
   buildingScheduleOpen: boolean;
   setBuildingScheduleOpen: (open: boolean) => void;
-  /** Left Items/Layers sidebar open state (Shapr3D Items toggle). */
   leftSidebarOpen: boolean;
-  /** Right History/Properties sidebar open state (Shapr3D History toggle). */
   rightSidebarOpen: boolean;
   contextMenu: {
     open: boolean;
@@ -75,7 +71,6 @@ interface ArcState {
   view: "dashboard" | "editor";
   setView: (view: "dashboard" | "editor") => void;
 
-  // topology selection state (for face/edge picking)
   selKind: "entity" | "face" | "edge";
   selFace: { entityId: string; face: number } | null;
   selEdge: { entityId: string; key: string } | null;
@@ -148,7 +143,6 @@ function loadStoredFastMode(): boolean {
     const v = localStorage.getItem(FAST_MODE_STORAGE_KEY);
     if (v !== null) return v === "true";
   } catch {
-    // ignore
   }
   return false;
 }
@@ -157,7 +151,6 @@ function saveStoredFastMode(enabled: boolean): void {
   try {
     localStorage.setItem(FAST_MODE_STORAGE_KEY, String(enabled));
   } catch {
-    // ignore
   }
 }
 
@@ -168,7 +161,6 @@ function loadStoredProjectsCache(): Record<string, ProjectSummary[]> {
     const raw = localStorage.getItem(PROJECTS_CACHE_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
-    // ignore
   }
   return {};
 }
@@ -177,7 +169,6 @@ function saveStoredProjectsCache(cache: Record<string, ProjectSummary[]>): void 
   try {
     localStorage.setItem(PROJECTS_CACHE_KEY, JSON.stringify(cache));
   } catch {
-    // ignore
   }
 }
 
@@ -231,7 +222,6 @@ export const useArcStore = create<ArcState>((set) => ({
   contextMenu: { open: false, x: 0, y: 0, items: [] },
   view: "dashboard",
 
-  // topology selection defaults
   selKind: "entity",
   selFace: null,
   selEdge: null,

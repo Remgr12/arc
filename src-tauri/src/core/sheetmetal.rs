@@ -1,20 +1,3 @@
-//! Sheet metal modeling: bend allowance, flat patterns, and bend sequences.
-//!
-//! The module supports the standard K-factor bend math used by fabricators
-//! (see [`bend_allowance`], [`bend_deduction`]) and can unfold a *linear
-//! chain* part - a strip of rectangular flats joined end-to-end by bends -
-//! into its flat pattern.
-//!
-//! # Chain limitation
-//!
-//! [`flat_pattern`] only handles a **linear chain** of rectangular flats:
-//! each flat must be a 4-point rectangle, flats must form an open path where
-//! every interior flat has exactly two bends and every end flat at most one,
-//! and consecutive flats must have the same width (bends run across the full
-//! width). Branching flanges, L/T-shaped junctions, non-rectangular flats,
-//! or bends that do not span the full width are rejected with an error; a
-//! general unfold (hinge-tree layout with collision resolution) is future work.
-
 #![allow(dead_code)]
 
 use serde::{Deserialize, Serialize};
@@ -22,23 +5,16 @@ use std::f64::consts::PI;
 
 use crate::core::EntityId;
 
-/// Angle tolerance used for geometric sanity checks (radians/degrees mix is
-/// avoided; this is a generic epsilon for comparing computed values).
 const EPS: f64 = 1e-9;
 
-/// Sheet metal stock definition: thickness and bend behavior.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SheetMetalMaterial {
     pub name: String,
-    /// Sheet thickness in millimeters.
     pub thickness_mm: f64,
-    /// Neutral axis position factor, typically 0.2..=0.5.
     pub k_factor: f64,
-    /// Minimum inside bend radius the material allows, in millimeters.
     pub min_bend_radius_mm: f64,
 }
 
-/// Which way a bend folds relative to the flat pattern's "up" face.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BendDirection {
@@ -46,38 +22,30 @@ pub enum BendDirection {
     Down,
 }
 
-/// A bend in a sheet metal part.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Bend {
     pub id: u64,
-    /// Bend angle in degrees, 0..=180.
     pub angle_deg: f64,
-    /// Inside (inner) bend radius in millimeters.
     pub inner_radius_mm: f64,
     pub direction: BendDirection,
 }
 
-/// A flat (unfolded) face of a sheet metal part, as a closed polygon in mm.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Flat {
     pub id: u64,
-    /// Closed polygon (first point not repeated at the end).
     pub polygon: Vec<[f64; 2]>,
 }
 
-/// A sheet metal part: flats joined by bends.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SheetMetalPart {
     pub id: EntityId,
     pub name: String,
     pub material: SheetMetalMaterial,
     pub flats: Vec<Flat>,
-    /// Bends ordered along the chain: bend `i` joins flat `i` to flat `i+1`.
     pub bends: Vec<Bend>,
 }
 
 impl SheetMetalPart {
-    /// Validate the part against material limits and geometric invariants.
     pub fn validate(&self) -> Result<(), String> {
         if self.material.thickness_mm <= 0.0 {
             return Err("material thickness must be positive".into());
@@ -109,14 +77,10 @@ impl SheetMetalPart {
     }
 }
 
-/// Radius of the neutral axis (the unstretched fiber) for a bend.
 pub fn neutral_axis_radius(inner_radius_mm: f64, thickness_mm: f64, k_factor: f64) -> f64 {
     inner_radius_mm + k_factor * thickness_mm
 }
 
-/// Bend allowance: arc length of the neutral axis through a bend.
-///
-/// `BA = radians(angle) * (inner_radius + k_factor * thickness)`.
 pub fn bend_allowance(
     angle_deg: f64,
     inner_radius_mm: f64,
@@ -127,28 +91,20 @@ pub fn bend_allowance(
     radians * neutral_axis_radius(inner_radius_mm, thickness_mm, k_factor)
 }
 
-/// Setback (X): distance from the mold line to the bend tangent intersection.
-///
-/// `setback = (inner_radius + thickness) * tan(radians(angle) / 2)`.
 pub fn setback(angle_deg: f64, inner_radius_mm: f64, thickness_mm: f64) -> f64 {
     let half = (angle_deg * PI / 180.0) / 2.0;
     (inner_radius_mm + thickness_mm) * half.tan()
 }
 
-/// Outside mold line: same as [`setback`] (measured to the outside surface).
 pub fn outside_mold_line(angle_deg: f64, inner_radius_mm: f64, thickness_mm: f64) -> f64 {
     setback(angle_deg, inner_radius_mm, thickness_mm)
 }
 
-/// Inside mold line: setback measured to the inside surface.
 pub fn inside_mold_line(angle_deg: f64, inner_radius_mm: f64) -> f64 {
     let half = (angle_deg * PI / 180.0) / 2.0;
     inner_radius_mm * half.tan()
 }
 
-/// Bend deduction: amount to subtract from the sum of outside leg lengths.
-///
-/// `BD = 2 * setback - BA`.
 pub fn bend_deduction(
     angle_deg: f64,
     inner_radius_mm: f64,
@@ -159,11 +115,6 @@ pub fn bend_deduction(
         - bend_allowance(angle_deg, inner_radius_mm, thickness_mm, k_factor)
 }
 
-/// Flat length of an L-bracket with two outside legs.
-///
-/// `flat_length = leg1 + leg2 - bend_deduction`. The angle must be in
-/// (0, 180] degrees; a zero-degree bend has no deduction but is rejected as
-/// a degenerate bend.
 pub fn flat_length(
     leg1_mm: f64,
     leg2_mm: f64,
@@ -181,34 +132,20 @@ pub fn flat_length(
     Ok(leg1_mm + leg2_mm - bd)
 }
 
-/// A bend line drawn on the unfolded flat pattern.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BendLine {
-    /// A point on the bend line, in flat-pattern coordinates (mm).
     pub position: [f64; 2],
-    /// Unit direction along the bend line (perpendicular to the chain axis).
     pub direction: [f64; 2],
     pub angle_deg: f64,
-    /// Inside bend radius in millimeters.
     pub radius_mm: f64,
 }
 
-/// Unfolded flat pattern of a part.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FlatPattern {
-    /// Closed outline polygon in mm (rectangle for a linear chain part).
     pub outline: Vec<[f64; 2]>,
-    /// Bend lines across the strip, ordered along the chain.
     pub bend_lines: Vec<BendLine>,
 }
 
-/// Compute the flat pattern of a part.
-///
-/// Supports only a **linear chain** of rectangular flats joined by bends
-/// (see the module-level docs for the exact limitations). The strip unfolds
-/// along +X with the first flat starting at the origin; total length is
-/// `sum(leg lengths) - sum(bend deductions)` and the width is the shared
-/// flat width.
 pub fn flat_pattern(part: &SheetMetalPart) -> Result<FlatPattern, String> {
     if part.flats.is_empty() {
         return Err("part must have at least one flat".into());
@@ -286,22 +223,13 @@ pub fn flat_pattern(part: &SheetMetalPart) -> Result<FlatPattern, String> {
     })
 }
 
-/// A step in a suggested bend sequence.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BendSequenceStep {
     pub bend_id: u64,
-    /// Tool angle in degrees (equal to the bend angle).
     pub tool_angle_deg: f64,
-    /// Whether the sheet must be flipped before this bend.
     pub flip: bool,
 }
 
-/// Suggest a bend sequence using the "ends toward the middle" heuristic.
-///
-/// Bends are visited alternating from the two ends of the chain inwards
-/// (first, last, second, second-last, ...), which keeps already-formed
-/// flanges out of the tooling. A flip is inserted whenever the next bend's
-/// direction differs from the previously formed bend's direction.
 pub fn suggest_bend_sequence(part: &SheetMetalPart) -> Vec<BendSequenceStep> {
     let n = part.bends.len();
     let mut order = Vec::with_capacity(n);
@@ -336,7 +264,6 @@ pub fn suggest_bend_sequence(part: &SheetMetalPart) -> Vec<BendSequenceStep> {
     steps
 }
 
-/// Default stock materials available to the application.
 pub fn default_materials() -> Vec<SheetMetalMaterial> {
     vec![
         SheetMetalMaterial {
@@ -360,7 +287,6 @@ pub fn default_materials() -> Vec<SheetMetalMaterial> {
     ]
 }
 
-/// Decompose a polygon into a rectangle if it is exactly 4 points.
 fn as_rectangle(polygon: &[[f64; 2]]) -> Result<[[f64; 2]; 4], String> {
     if polygon.len() != 4 {
         return Err(format!(
@@ -371,8 +297,6 @@ fn as_rectangle(polygon: &[[f64; 2]]) -> Result<[[f64; 2]; 4], String> {
     Ok([polygon[0], polygon[1], polygon[2], polygon[3]])
 }
 
-/// Extents of a rectangle: `(length along X, width along Y)` for a
-/// rectangle whose edges are parallel to the axes (any winding).
 fn rectangle_extents(rect: [[f64; 2]; 4]) -> (f64, f64) {
     let xs = [rect[0][0], rect[1][0], rect[2][0], rect[3][0]];
     let ys = [rect[0][1], rect[1][1], rect[2][1], rect[3][1]];
@@ -438,7 +362,6 @@ mod tests {
 
     #[test]
     fn bend_allowance_90deg() {
-        // radians(90) * (2 + 0.42*1) = (PI/2) * 2.42 ≈ 3.801327
         let ba = bend_allowance(90.0, R, T, K);
         let expected = std::f64::consts::FRAC_PI_2 * 2.42;
         assert_close(ba, expected, "bend allowance");
@@ -447,7 +370,6 @@ mod tests {
 
     #[test]
     fn bend_deduction_90deg() {
-        // setback = (2+1)*tan(45deg) = 3; BD = 2*3 - BA ≈ 6 - 3.801327 = 2.198673
         let bd = bend_deduction(90.0, R, T, K);
         let expected = 6.0 - std::f64::consts::FRAC_PI_2 * 2.42;
         assert_close(bd, expected, "bend deduction");
@@ -466,7 +388,6 @@ mod tests {
 
     #[test]
     fn flat_length_l_bracket() {
-        // legs 20 + 30 = 50, minus BD ≈ 2.198673
         let fl = flat_length(20.0, 30.0, 90.0, R, T, K).expect("valid angle");
         assert_close(
             fl,

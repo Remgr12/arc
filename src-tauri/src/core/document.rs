@@ -1,6 +1,3 @@
-//! The document model: entities, layers, selection, history, scene snapshots,
-//! raycasting and persistence.
-
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -14,7 +11,6 @@ use crate::core::units::Units;
 use crate::core::{Color, EntityId, Layer, Transform};
 use crate::kernel::meshgen;
 
-/// Project mode / workbench discipline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectMode {
@@ -23,7 +19,6 @@ pub enum ProjectMode {
     Architecture,
 }
 
-/// A building storey / level datum.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LevelData {
     pub id: String,
@@ -37,7 +32,6 @@ fn default_level_height() -> f64 {
     300.0
 }
 
-/// An architectural structural grid line with bubble marker.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GridData {
     pub id: String,
@@ -46,7 +40,6 @@ pub struct GridData {
     pub end: [f64; 2],
 }
 
-/// Serializable document (without derived mesh buffers).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocumentData {
     pub version: u32,
@@ -73,7 +66,6 @@ pub struct DocumentData {
     pub primary: Option<EntityId>,
 }
 
-/// Domain document.
 #[derive(Debug)]
 pub struct Document {
     #[allow(dead_code)]
@@ -226,9 +218,6 @@ impl Document {
         self.scene_version += 1;
     }
 
-    // ------------------------------------------------------------- entities
-
-    /// Give a fresh, unique display name like "Box 3" for a kind.
     fn allocate_name(&mut self, kind: &Geometry) -> String {
         let label = Self::kind_label(kind);
         let mut n;
@@ -288,7 +277,6 @@ impl Document {
         }
     }
 
-    /// Add an entity (also generates mesh). Returns (id, error).
     pub fn add_entity(&mut self, mut entity: Entity) -> (EntityId, Result<(), String>) {
         let buffer = match entity.kind.validate().and_then(|_| meshgen::generate(&entity.kind)) {
             Ok(buf) => Arc::new(buf),
@@ -327,10 +315,9 @@ impl Document {
         Some(removed)
     }
 
-    /// Update geometry payload; mesh regenerates.
     pub fn set_kind(&mut self, id: &EntityId, kind: Geometry) -> Result<(), String> {
         kind.validate()?;
-        let buf = meshgen::generate(&kind)?; // surface mesh errors early
+        let buf = meshgen::generate(&kind)?;
         if let Some(e) = self.entities.get_mut(id) {
             e.kind = kind;
             self.mesh_cache.insert(*id, Arc::new(buf));
@@ -397,15 +384,12 @@ impl Document {
         let mut clone = self.entities.get(id)?.clone();
         clone.id = EntityId::new();
         clone.name = String::new();
-        // offset slightly for visibility
         clone.transform.position[0] += 10.0;
         clone.transform.position[2] += 10.0;
         let (new_id, res) = self.add_entity(clone);
         res.ok()?;
         Some(new_id)
     }
-
-    // -------------------------------------------------------------- meshes
 
     pub fn mesh(&mut self, id: &EntityId) -> Option<Arc<MeshBuffer>> {
         if let Some(cached) = self.mesh_cache.get(id) {
@@ -420,8 +404,6 @@ impl Document {
         self.mesh_cache.insert(*id, arc.clone());
         Some(arc)
     }
-
-    // ----------------------------------------------------------- selection
 
     pub fn select(&mut self, ids: Vec<EntityId>, primary: Option<EntityId>) {
         self.selection = ids;
@@ -443,11 +425,8 @@ impl Document {
         }
     }
 
-    // -------------------------------------------------------------- layers
-
     pub fn add_layer(&mut self, name: String, color: Option<Color>) -> EntityId {
         let mut layer = Layer::new(name, color);
-        // ensure unique name
         let mut n = 1;
         while self.layers.iter().any(|l| l.name == layer.name) {
             n += 1;
@@ -469,7 +448,6 @@ impl Document {
             Some(l) => l,
             None => return Err("Layer not found".into()),
         };
-        // entities on the layer are removed too
         let doomed: Vec<EntityId> = self
             .entities
             .values()
@@ -531,8 +509,6 @@ impl Document {
         }
     }
 
-    // ------------------------------------------------------------- history
-
     fn snapshot(&self) -> Snapshot {
         Snapshot {
             entities: self.entities.clone(),
@@ -553,7 +529,6 @@ impl Document {
         self.touch();
     }
 
-    /// Perform a mutating action and record it for undo.
     pub fn apply<F: FnOnce(&mut Document)>(&mut self, label: &str, f: F) {
         let before = self.snapshot();
         f(self);
@@ -584,10 +559,6 @@ impl Document {
         self.history.can_redo()
     }
 
-    // ------------------------------------------------------------ raycast
-
-    /// Raycast entities. Solid meshes hit by triangle intersection; curve
-    /// entities via segment distance with a world-space tolerance.
     pub fn raycast(&self, origin: [f64; 3], dir: [f64; 3], tolerance: f64) -> Option<RayHit> {
         let mut best: Option<RayHit> = None;
         for entity in self.entities.values() {
@@ -621,7 +592,6 @@ impl Document {
                         ) && entity_hit.map(|(d, _, _, _)| dist < d).unwrap_or(true)
                         {
                             let normal = crate::core::mesh::tri_normal(a, b, c);
-                            // world normal via rotation+scale inverse transpose ≈ transform dir
                             let world_normal = entity.transform.transform_dir(normal);
                             let point = [
                                 origin[0] + dir[0] * dist,
@@ -634,7 +604,6 @@ impl Document {
                     }
                 }
             } else if line_ok {
-                // segment picking in world space
                 let mut best_line: Option<(f64, [f64; 3])> = None;
                 if let Some(buffer) = self.mesh_cache.get(&entity.id) {
                     for seg in buffer.lines.chunks(6) {
@@ -679,8 +648,6 @@ impl Document {
         }
         best
     }
-
-    // --------------------------------------------------------- persistence
 
     pub fn set_project_mode(&mut self, mode: ProjectMode) {
         self.project_mode = mode;
@@ -807,7 +774,6 @@ impl Document {
         doc
     }
 
-    /// Bounding box of all visible entities ([min, max] per component).
     #[allow(dead_code)]
     pub fn bounds(&self) -> Option<[[f64; 3]; 2]> {
         let mut min = [f64::INFINITY; 3];
@@ -849,7 +815,6 @@ impl Document {
     }
 }
 
-/// Raycast: entities' meshes must already be materialized for raycasting.
 pub fn materialize_meshes(doc: &mut Document) {
     let ids: Vec<EntityId> = doc.entities.keys().copied().collect();
     for id in ids {
@@ -857,12 +822,10 @@ pub fn materialize_meshes(doc: &mut Document) {
     }
 }
 
-/// Small helper for comparing hit distances.
 fn dist_mut(hit: &RayHit) -> f64 {
     hit.distance
 }
 
-/// Entity snapshot for the frontend (with mesh arrays).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SceneEntity {
@@ -870,8 +833,6 @@ pub struct SceneEntity {
     pub data: EntityData,
     pub tri_positions: Option<Vec<f32>>,
     pub tri_normals: Option<Vec<f32>>,
-    /// Per-triangle face group ids parallel to `tri_positions` (3 entries per
-    /// face). Sent only for triangulated kinds; used for face picking.
     pub tri_face_ids: Option<Vec<u32>>,
     pub lines: Option<Vec<f32>>,
 }
@@ -911,7 +872,6 @@ pub struct SceneData {
 }
 
 impl Document {
-    /// Build a full snapshot for the frontend.
     pub fn scene_data(&self) -> SceneData {
         let mut entities = Vec::with_capacity(self.entities.len());
         for entity in self.entities.values() {

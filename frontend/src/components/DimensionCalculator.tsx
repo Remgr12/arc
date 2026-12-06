@@ -16,7 +16,6 @@ export interface SelectedEdgeInfo {
   entityKind: string;
 }
 
-/** Formats dimension in ONLY metric or ONLY imperial (never both at once). */
 export function formatDimension(cm: number, isImperial: boolean): string {
   if (!Number.isFinite(cm) || cm <= 0) return isImperial ? "0\"" : "0 cm";
   if (isImperial) {
@@ -34,12 +33,10 @@ export function formatDimension(cm: number, isImperial: boolean): string {
   return `${cm.toFixed(1)} cm`;
 }
 
-/** Safely evaluate math expression or imperial string into centimeters. */
 export function parseDimensionInput(input: string, isImperial: boolean): number | null {
   const raw = input.trim();
   if (!raw) return null;
 
-  // 1. Check for imperial string like 5' 6" or 12ft 4in
   const feetInchesMatch = raw.match(/^(?:(\d+(?:\.\d+)?)\s*(?:'|ft))?\s*(?:(\d+(?:\.\d+)?)\s*(?:"|in)?)?$/i);
   if (feetInchesMatch && (feetInchesMatch[1] || feetInchesMatch[2])) {
     const feet = Number(feetInchesMatch[1]) || 0;
@@ -48,7 +45,6 @@ export function parseDimensionInput(input: string, isImperial: boolean): number 
     if (totalCm > 0) return totalCm;
   }
 
-  // 2. Standard math expression evaluation
   const clean = raw.replace(/,/g, ".").replace(/[^0-9+\-*/().]/g, "");
   if (!clean) return null;
   try {
@@ -57,7 +53,6 @@ export function parseDimensionInput(input: string, isImperial: boolean): number 
       return isImperial ? val * 2.54 : val;
     }
   } catch {
-    // invalid expression
   }
   return null;
 }
@@ -86,7 +81,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
     onClose?.();
   };
 
-  // Sync initial expression when info changes
   useEffect(() => {
     if (!info) {
       setOpen(false);
@@ -97,7 +91,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
     setPreviewVal(info.lengthCm);
   }, [info, isImperial]);
 
-  // Update live preview when expr changes
   useEffect(() => {
     if (!expr) {
       setPreviewVal(null);
@@ -107,7 +100,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
     setPreviewVal(parsedCm);
   }, [expr, isImperial]);
 
-  // Close on outside click
   useEffect(() => {
     if (!open) return;
     const handleClick = (e: MouseEvent) => {
@@ -191,7 +183,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
           } as unknown as Geometry);
         }
       } else {
-        // Fallback: update scale of entity
         const scaleFactor = newLenCm / currentLenCm;
         const curScale = entity.transform.scale || [1, 1, 1];
         await ipc.setTransform(
@@ -238,7 +229,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
       className="pointer-events-auto"
       ref={popoverRef}
     >
-      {/* Floating Dimension Indicator Pill */}
       <button
         type="button"
         onClick={() => setOpen(!open)}
@@ -255,10 +245,8 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
         <ChevronDown size={11} className={cn("transition-transform duration-150", open && "rotate-180")} />
       </button>
 
-      {/* Mini Interactive Calculator Popover */}
       {open && (
         <div className="anim-pop absolute left-1/2 top-full mt-2 -translate-x-1/2 flex w-64 flex-col gap-2 rounded-2xl border border-base-300 bg-base-100/95 p-3 shadow-2xl backdrop-blur-md text-xs text-base-800">
-          {/* Header */}
           <div className="flex items-center justify-between border-b border-base-200/80 pb-1.5">
             <span className="flex items-center gap-1.5 font-semibold text-[11px] text-base-600 uppercase tracking-wider">
               <Calculator size={12} className="text-accent-500" />
@@ -273,7 +261,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
             </button>
           </div>
 
-          {/* Expression Input Field */}
           <div className="flex flex-col gap-1">
             <div className="relative flex items-center">
               <input
@@ -296,7 +283,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
               </span>
             </div>
 
-            {/* Live Result Preview */}
             {previewVal !== null && (
               <div className="flex items-center justify-between px-1 text-[10.5px] text-base-500">
                 <span>Result:</span>
@@ -307,7 +293,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
             )}
           </div>
 
-          {/* Quick Delta Steppers */}
           <div className="flex items-center justify-between gap-1 border-t border-base-200/70 pt-1.5">
             {isImperial ? (
               <>
@@ -374,7 +359,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
             )}
           </div>
 
-          {/* Calculator Numeric Keypad */}
           <div className="grid grid-cols-4 gap-1 text-[11px] font-mono">
             {["7", "8", "9", "/"].map((k) => (
               <button
@@ -424,7 +408,6 @@ export function DimensionCalculator({ info, onClose }: DimensionCalculatorProps)
             ))}
           </div>
 
-          {/* Action Buttons */}
           <div className="flex items-center gap-1.5 pt-1">
             <button
               type="button"

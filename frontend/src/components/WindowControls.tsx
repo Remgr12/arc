@@ -33,7 +33,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
             const nextMax = await appWindow.isMaximized();
             setIsMaximized(nextMax);
           } catch {
-            // ignore
           }
         });
 
@@ -41,7 +40,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
           setIsFocused(event.payload);
         });
       } catch {
-        // ignore in preview/unsupported environments
       }
     })();
 
@@ -99,7 +97,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
           className,
         )}
       >
-        {/* Close */}
         <button
           type="button"
           onClick={handleClose}
@@ -114,7 +111,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
           />
         </button>
 
-        {/* Minimize */}
         <button
           type="button"
           onClick={handleMinimize}
@@ -129,7 +125,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
           />
         </button>
 
-        {/* Maximize / Zoom */}
         <button
           type="button"
           onClick={handleToggleMaximize}
@@ -150,7 +145,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
   if (variant === "linux") {
     return (
       <div className={cn("flex h-full items-center gap-1 px-1.5 select-none", className)}>
-        {/* Minimize */}
         <button
           type="button"
           onClick={handleMinimize}
@@ -161,7 +155,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
           <Minus size={14} strokeWidth={1.8} />
         </button>
 
-        {/* Maximize / Restore */}
         <button
           type="button"
           onClick={handleToggleMaximize}
@@ -176,7 +169,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
           )}
         </button>
 
-        {/* Close */}
         <button
           type="button"
           onClick={handleClose}
@@ -190,10 +182,8 @@ export function WindowControls({ variant = "windows", className }: WindowControl
     );
   }
 
-  // Windows style (default)
   return (
     <div className={cn("flex h-full self-stretch items-stretch select-none", className)}>
-      {/* Minimize */}
       <button
         type="button"
         onClick={handleMinimize}
@@ -204,7 +194,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
         <Minus size={14} strokeWidth={1.8} />
       </button>
 
-      {/* Maximize / Restore */}
       <button
         type="button"
         onClick={handleToggleMaximize}
@@ -219,7 +208,6 @@ export function WindowControls({ variant = "windows", className }: WindowControl
         )}
       </button>
 
-      {/* Close */}
       <button
         type="button"
         onClick={handleClose}

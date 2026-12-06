@@ -12,18 +12,6 @@ import { useArcStore } from "../lib/store";
 import { ipc } from "../lib/ipc";
 import { cn } from "./ui";
 
-// ---------------------------------------------------------------------------
-// Shapr3D Right-Side Floating Controls (Screenshots 192241 – 192529):
-// 1. Top-Right Vertical Pill (next to the 3D ViewCube):
-//    - Snap Magnet toggle
-//    - Tiny stacked `2` / `cm` grid scale box (cycles 1, 2, 5, 10 cm)
-//    - Axes / Grid visibility toggle
-// 2. Below ViewCube Shapr3D Rows (label pill on left + icon button on right):
-//    - Display Modes
-//    - Screenshot
-//    - History (hides/shows the right-hand History & Inspector sidebar)
-// ---------------------------------------------------------------------------
-
 function RightShaprRow({
   icon,
   label,
@@ -145,7 +133,6 @@ export function UtilityRail() {
 
   return (
     <>
-      {/* 1. Top-Right Vertical Shapr3D Pill (next to the 3D ViewCube) */}
       <div className="pointer-events-auto absolute right-3 top-2.5 z-30 flex flex-col items-center gap-2 rounded-2xl border border-base-300/80 bg-base-100 p-2 shadow-md">
         <button
           type="button"
@@ -163,7 +150,6 @@ export function UtilityRail() {
           <Magnet size={16} strokeWidth={1.9} />
         </button>
 
-        {/* Stacked "2 / cm" grid scale indicator box */}
         <button
           type="button"
           onClick={cycleGridSize}
@@ -179,7 +165,6 @@ export function UtilityRail() {
           </span>
         </button>
 
-        {/* 1-Click Metric / Imperial Unit Toggle */}
         <button
           type="button"
           onClick={toggleUnits}
@@ -228,7 +213,6 @@ export function UtilityRail() {
         </button>
       </div>
 
-      {/* 2. Below ViewCube Shapr3D Rows (Display Modes, Screenshot, History) */}
       <div className="pointer-events-none absolute right-3 top-[164px] z-30 flex flex-col items-end gap-1.5">
         <div className="relative">
           {modesOpen && (

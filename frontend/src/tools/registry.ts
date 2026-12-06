@@ -23,7 +23,6 @@ import {
   levelTool,
 } from "./architecture";
 
-/** Handler for every registered tool id. */
 export const HANDLERS: ReadonlyMap<ToolId, ToolHandler> = new Map([
   ["select", selectTool],
   ["move", moveTool],
@@ -68,7 +67,6 @@ export const HANDLERS: ReadonlyMap<ToolId, ToolHandler> = new Map([
   ["level", levelTool],
 ]);
 
-/** "sketch" is a legacy alias for the polyline tool. */
 export function normalizeTool(tool: ToolId): ToolId {
   return tool === "sketch" ? "polyline" : tool;
 }

@@ -66,16 +66,6 @@ import { ipc } from "../lib/ipc";
 import { cn } from "./ui";
 import type { ToolId } from "../lib/types";
 
-// ---------------------------------------------------------------------------
-// Sleek Mode Indicator & BIM Options Ribbon:
-// - In CAD Mode: shows tool name and Degrees of Freedom (DoF) constraint info.
-// - In BIM Sketch Mode: Footprint Edit Ribbon with storey workplane, Lucide icon
-//   target element selector, loop validation, and Finish/Cancel controls.
-// - In 3D BIM Mode: Revit / BIMCraft style contextual ribbon with storey datum,
-//   chained wall presets, location line flipping, door/window hosting, 1-click
-//   room/slab/roof creation.
-// ---------------------------------------------------------------------------
-
 interface TargetOption {
   id: BimSketchTarget;
   label: string;
@@ -187,7 +177,6 @@ export function ModeBanner() {
   const def = TOOL_BY_ID.get(tool);
   const label = def?.label ?? (drafting ? "Drafting" : tool);
 
-  // Traditional BIM Boundary extraction and loop diagnostics
   const bimDiag = isArch && sketchMode ? extractClosedBoundaries(scene?.entities ?? []) : null;
   const activeStorey = getActiveStorey();
   const activeTarget =
@@ -195,7 +184,6 @@ export function ModeBanner() {
   const ActiveIcon = activeTarget.icon;
   const bimState = getBimOptionsState();
 
-  // Mechanical CAD Degrees of Freedom (DoF) diagnostics
   const sketchEntities =
     scene?.entities.filter(
       (e) => e.visible && (e.category === "sketch" || SKETCH_ENTITY_KINDS.has(e.kind)),
@@ -245,10 +233,8 @@ export function ModeBanner() {
 
   return (
     <div className="pointer-events-none absolute left-1/2 top-3 z-30 flex -translate-x-1/2 items-center gap-3">
-      {/* Traditional BIM Footprint / Boundary Edit Ribbon */}
       {isArch && sketchMode ? (
         <div className="anim-slide-down pointer-events-auto flex items-center gap-3.5 rounded-full border border-base-300 bg-base-100/98 px-5 py-2 shadow-xl backdrop-blur-md">
-          {/* Storey Datum Workplane */}
           <div className="flex items-center gap-2 text-[12.5px] font-semibold text-base-900 pr-1">
             <Building2 size={14} className="text-accent-500" />
             <span>{activeStorey.name}</span>
@@ -259,7 +245,6 @@ export function ModeBanner() {
 
           <div className="h-5 w-px bg-base-300/80" />
 
-          {/* Target Element Selector with Lucide-React Icons */}
           <div className="relative" ref={targetMenuRef}>
             <button
               type="button"
@@ -325,7 +310,6 @@ export function ModeBanner() {
 
           <div className="h-5 w-px bg-base-300/80" />
 
-          {/* Boundary Diagnostic Badge */}
           <div className="flex items-center gap-2 text-xs whitespace-nowrap">
             {bimDiag?.hasClosedLoop ? (
               <div className="flex items-center gap-1.5 text-emerald-600 font-medium bg-emerald-500/10 px-3 py-1 rounded-xl text-[12px]">
@@ -345,7 +329,6 @@ export function ModeBanner() {
             )}
           </div>
 
-          {/* Pick Walls Button */}
           <button
             type="button"
             title="Pick Walls: Trace existing walls on this storey into boundary (W)"
@@ -356,7 +339,6 @@ export function ModeBanner() {
             <span>Pick Walls</span>
           </button>
 
-          {/* Focus Plan */}
           <button
             type="button"
             title="Focus Storey Workplane"
@@ -371,7 +353,6 @@ export function ModeBanner() {
 
           <div className="h-5 w-px bg-base-300/80" />
 
-          {/* Traditional BIM Green Finish Button */}
           <button
             type="button"
             title="Finish Boundary & Generate BIM Element (Enter)"
@@ -382,7 +363,6 @@ export function ModeBanner() {
             <span>Finish</span>
           </button>
 
-          {/* Traditional BIM Red Discard Button */}
           <button
             type="button"
             title="Cancel & Discard Boundary (Esc)"
@@ -394,12 +374,10 @@ export function ModeBanner() {
           </button>
         </div>
       ) : isArch && ARCH_TOOLS.has(tool) ? (
-        /* Revit / BIMCraft Contextual BIM Options Ribbon */
         <div
           ref={bimRibbonRef}
           className="anim-slide-down pointer-events-auto flex items-center gap-2.5 rounded-full border border-base-300 bg-base-100/98 px-3.5 py-1.5 shadow-xl backdrop-blur-md"
         >
-          {/* Active Storey Level Selector */}
           <div className="relative">
             <button
               type="button"
@@ -451,10 +429,8 @@ export function ModeBanner() {
 
           <div className="h-4 w-px bg-base-300/80" />
 
-          {/* Wall Tool Contextual Controls */}
           {tool === "wall" && (
             <>
-              {/* Wall Preset Dropdown */}
               <div className="relative">
                 <button
                   type="button"
@@ -503,7 +479,6 @@ export function ModeBanner() {
                 )}
               </div>
 
-              {/* Location Line Flip Button */}
               <button
                 type="button"
                 title="Cycle Wall Location Line: Centerline / Exterior / Interior (Space)"
@@ -522,17 +497,14 @@ export function ModeBanner() {
                 </span>
               </button>
 
-              {/* Height Indicator */}
               <div className="flex items-center gap-1 text-[11px] text-base-500 font-mono bg-base-200/50 px-2 py-0.5 rounded-lg">
                 <span>H: {formatLengthUnit(activeStorey.height)}</span>
               </div>
             </>
           )}
 
-          {/* Door Tool Contextual Controls */}
           {tool === "door" && (
             <>
-              {/* Door Preset Dropdown */}
               <div className="relative">
                 <button
                   type="button"
@@ -578,7 +550,6 @@ export function ModeBanner() {
                 )}
               </div>
 
-              {/* Hand Flip Button */}
               <button
                 type="button"
                 title="Flip Door Hand (Space)"
@@ -591,7 +562,6 @@ export function ModeBanner() {
                 </span>
               </button>
 
-              {/* Facing Flip Button */}
               <button
                 type="button"
                 title="Flip Door Facing (F)"
@@ -606,10 +576,8 @@ export function ModeBanner() {
             </>
           )}
 
-          {/* Window Tool Contextual Controls */}
           {tool === "window" && (
             <>
-              {/* Window Preset Dropdown */}
               <div className="relative">
                 <button
                   type="button"
@@ -655,7 +623,6 @@ export function ModeBanner() {
                 )}
               </div>
 
-              {/* Sill Height Stepper */}
               <div className="flex items-center gap-1 rounded-xl border border-base-300/80 bg-base-50/80 px-1 py-0.5 text-[11px] font-medium text-base-700">
                 <button
                   type="button"
@@ -680,10 +647,8 @@ export function ModeBanner() {
             </>
           )}
 
-          {/* Room / Space Tool Contextual Controls */}
           {tool === "room" && (
             <>
-              {/* Room Template Dropdown */}
               <div className="relative">
                 <button
                   type="button"
@@ -731,7 +696,6 @@ export function ModeBanner() {
                 )}
               </div>
 
-              {/* 1-Click Room Auto-Detection Badge */}
               <div className="flex items-center gap-1.5 rounded-xl bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-600">
                 <Sparkles size={12} strokeWidth={2.2} />
                 <span>1-Click Auto-Detect</span>
@@ -739,10 +703,8 @@ export function ModeBanner() {
             </>
           )}
 
-          {/* Slab / Floor Tool Contextual Controls */}
           {tool === "slab" && (
             <>
-              {/* Fit All Walls Button */}
               <button
                 type="button"
                 title="Auto-create floor slab fitting the entire building footprint on this storey"
@@ -759,10 +721,8 @@ export function ModeBanner() {
             </>
           )}
 
-          {/* Roof Tool Contextual Controls */}
           {tool === "roof" && (
             <>
-              {/* Pitch Preset Pills */}
               <div className="flex items-center gap-1 rounded-xl border border-base-300/80 bg-base-50/80 p-0.5 text-[11px] font-medium">
                 {ROOF_PITCH_PRESETS.map((pitch, idx) => (
                   <button
@@ -781,7 +741,6 @@ export function ModeBanner() {
                 ))}
               </div>
 
-              {/* Fit Building Roof Button */}
               <button
                 type="button"
                 title="Auto-create roof fitted over the entire building footprint"
@@ -794,7 +753,6 @@ export function ModeBanner() {
             </>
           )}
 
-          {/* Column Tool Contextual Controls */}
           {tool === "column" && (
             <div className="relative">
               <button
@@ -842,10 +800,8 @@ export function ModeBanner() {
             </div>
           )}
 
-          {/* Component / Furniture Tool Contextual Controls */}
           {tool === "component" && (
             <>
-              {/* Furniture Kind Dropdown */}
               <div className="relative">
                 <button
                   type="button"
@@ -891,7 +847,6 @@ export function ModeBanner() {
                 )}
               </div>
 
-              {/* Rotate Button */}
               <button
                 type="button"
                 title="Rotate 45° (Space)"
@@ -907,14 +862,12 @@ export function ModeBanner() {
             </>
           )}
 
-          {/* Stair Tool Contextual Info */}
           {tool === "stair" && (
             <div className="flex items-center gap-1.5 text-[11.5px] text-base-600 px-1">
               <span>Optimal risers to meet storey height ({formatLengthUnit(activeStorey.height)})</span>
             </div>
           )}
 
-          {/* Beam Tool Contextual Info */}
           {tool === "beam" && (
             <div className="flex items-center gap-1.5 text-[11.5px] text-base-600 px-1">
               <span>Ceiling framing beam (+{formatLengthUnit(activeStorey.elevation + activeStorey.height)})</span>
@@ -923,7 +876,6 @@ export function ModeBanner() {
 
           <div className="h-4 w-px bg-base-300/80" />
 
-          {/* Exit Tool Button */}
           <button
             type="button"
             title="Exit Tool (Esc)"
@@ -934,7 +886,6 @@ export function ModeBanner() {
           </button>
         </div>
       ) : (tool !== "select" || drafting || sketchMode) && (
-        /* Standard CAD Mode Indicator */
         <div className="anim-slide-down pointer-events-auto flex items-center gap-3 rounded-full border border-base-300 bg-base-100/98 px-4 py-2 shadow-lg text-[12.5px]">
           <span className="font-semibold text-base-900 whitespace-nowrap">
             {sketchMode ? `Sketch: ${sketchPlaneLabel.split(" ")[0]}` : label}
@@ -979,7 +930,6 @@ export function ModeBanner() {
         </div>
       )}
 
-      {/* Compact section view slider */}
       {sectionView && (
         <div className="anim-slide-down pointer-events-auto flex items-center gap-2 rounded-full border border-base-300 bg-base-100 px-3.5 py-1.5 shadow-md">
           <Slice size={13} className="text-accent-500 shrink-0" />

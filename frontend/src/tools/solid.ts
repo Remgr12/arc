@@ -7,22 +7,6 @@ import { useArcStore } from "../lib/store";
 import { ipc } from "../lib/ipc";
 import { featureHistory } from "../lib/featureHistory";
 
-// ---------------------------------------------------------------------------
-// Solid modeling tools in the Shapr3D style: pick a sketch profile, then
-// interactively shape the solid. All tools reuse sketch entities via
-// chainFromEntity and emit kernel `extrude` / `revolve` / `sweep` / `loft`
-// geometry payloads.
-//
-// Kernel notes (crates/arc-core/src/meshgen.rs):
-//   Extrude  recenters the polygon to its vertex mean and extrudes
-//            -height/2..+height/2 around the local origin, so world position
-//            is (mean, height/2, mean) with the polygon passed relative.
-//   Revolve  lathes an (radius, height) profile about the LOCAL Y axis; the
-//            entity transform carries the axis orientation.
-//   Sweep    path points are used as-is (world coords, identity transform).
-//   Loft     sections are used as-is and must share equal vertex counts.
-// ---------------------------------------------------------------------------
-
 const EPS = 1e-6;
 
 interface PickedChain {
@@ -30,13 +14,10 @@ interface PickedChain {
   entity: EntityData;
 }
 
-// ----------------------------------------------------------------- helpers
-
 function formatNum(n: number): string {
   return String(Math.round(n * 100) / 100);
 }
 
-/** Extract the polyline under the cursor from a sketch entity. */
 function pickChain(event: PointerEvent | MouseEvent, ctx: ToolContext): PickedChain | null {
   const id = ctx.pickEntity(event);
   if (!id) return null;
@@ -47,7 +28,6 @@ function pickChain(event: PointerEvent | MouseEvent, ctx: ToolContext): PickedCh
   return { chain, entity };
 }
 
-/** Signed cursor height along `normal` from `base`, snapped to dimSnapStep. */
 function cursorHeight(
   ctx: ToolContext,
   event: PointerEvent | MouseEvent,
@@ -71,13 +51,11 @@ function cursorHeight(
   return sign * mag;
 }
 
-/** Camera ray ∩ plane; null when the ray is parallel or misses. */
 function rayPlaneHit(ctx: ToolContext, event: PointerEvent | MouseEvent, plane: THREE.Plane): THREE.Vector3 | null {
   const out = new THREE.Vector3();
   return ctx.rayAt(event).intersectPlane(plane, out) ? out : null;
 }
 
-/** Vertical plane through a segment; fallback for 2-point line profiles. */
 function planeThroughSegment(a: THREE.Vector3, b: THREE.Vector3): THREE.Plane | null {
   const dir = new THREE.Vector3().subVectors(b, a);
   if (dir.lengthSq() < EPS) return null;
@@ -89,7 +67,6 @@ function planeThroughSegment(a: THREE.Vector3, b: THREE.Vector3): THREE.Plane | 
   return new THREE.Plane().setFromNormalAndCoplanarPoint(n.normalize(), a);
 }
 
-/** General plane containing a polyline (Newell's method for arbitrary 3D polygons). */
 function planeThroughPoints(pts: THREE.Vector3[]): THREE.Plane | null {
   if (pts.length < 3) return null;
   const normal = new THREE.Vector3();
@@ -116,7 +93,6 @@ function planeThroughPoints(pts: THREE.Vector3[]): THREE.Plane | null {
   return new THREE.Plane().setFromNormalAndCoplanarPoint(normal, pts[0]);
 }
 
-/** Map world points into the frame of an axis (origin, unit direction). */
 function axisFrame(points: THREE.Vector3[], origin: THREE.Vector3, direction: THREE.Vector3): [number, number][] {
   return points.map((q) => {
     const v = q.clone().sub(origin);
@@ -130,9 +106,6 @@ function polylineCoordinates(points: THREE.Vector3[]): [number, number, number][
   return points.map((p) => [p.x, p.y, p.z] as [number, number, number]);
 }
 
-// Managed "draft" preview. Only one solid tool is active at a time, so a
-// module-level tracker is safe; disposals compensate for any preview slots
-// the viewport does not clear.
 let draft: THREE.Object3D | null = null;
 
 function clearDraft(ctx: ToolContext): void {
@@ -168,8 +141,6 @@ function previewMaterial(ctx: ToolContext): THREE.MeshStandardMaterial {
   return mat;
 }
 
-// ----------------------------------------------------------------- extrude
-
 interface ExtrudeDraft {
   points: THREE.Vector3[];
   centroid: THREE.Vector3;
@@ -202,10 +173,6 @@ function findCutTarget(d: ExtrudeDraft, h: number): string | null {
     const isInsideHost = candidate.box.containsPoint(d.centroid);
     const penetratesHost = candidate.box.containsPoint(probe) || candidate.box.containsPoint(endPt);
 
-    // Auto-cut when:
-    // 1) Explicitly forced with Shift (forceCut)
-    // 2) Extruding inward from a boundary face (h < 0 and probe penetrates host)
-    // 3) Sketch was created inside a host solid (isInsideHost and penetratesHost)
     const canCut = d.forceCut || (h < 0 && penetratesHost) || (isInsideHost && penetratesHost);
     if (!canCut) continue;
 
@@ -264,11 +231,9 @@ function startExtrude(chain: Chain, ctx: ToolContext): void {
   cz /= points.length;
   const centroid = new THREE.Vector3(cx, cy, cz);
 
-  // Determine the sketch profile plane normal
   const fitPlane = planeThroughPoints(points);
   const normal = fitPlane ? fitPlane.normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
 
-  // Orient normal outward from any adjacent solid face (or toward +Y / camera)
   const scene = ctx.scene();
   let alignedToHost = false;
   const candidateTargets: { id: string; box: THREE.Box3 }[] = [];
@@ -308,9 +273,8 @@ function startExtrude(chain: Chain, ctx: ToolContext): void {
       return new THREE.Vector2(rel.dot(u), -rel.dot(v));
     }),
   );
-  // Build unit-depth ExtrudeGeometry once; mouse move scales Y in O(1)!
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false });
-  geo.rotateX(-Math.PI / 2); // +Z (extrusion) → +Y; shape XY → local XZ
+  geo.rotateX(-Math.PI / 2);
   const mesh = new THREE.Mesh(geo, previewMaterial(ctx));
   const edges = new THREE.EdgesGeometry(geo, 25);
   const wire = new THREE.LineSegments(
@@ -360,7 +324,6 @@ function commitExtrudeHeight(signedH: number, ctx: ToolContext): void {
     return [rel.dot(d.u), -rel.dot(d.v)] as [number, number];
   });
 
-  // Add overshoot on boundary faces when boolean-cutting to prevent coplanar face degeneration in truck_shapeops
   const overshoot = isCutting ? 0.8 : 0;
   const finalH = absH + overshoot;
   const offsetAlongNormal = isCutting
@@ -431,7 +394,6 @@ function commitExtrude(event: PointerEvent, ctx: ToolContext): void {
 }
 
 export function armExtrudeSelectedSketch(): void {
-  // Backwards-compatible hook: onActivate auto-detects selection directly
 }
 
 export const extrudeTool: ToolHandler = {
@@ -441,7 +403,6 @@ export const extrudeTool: ToolHandler = {
     ext = null;
     clearDraft(ctx);
     ctx.showMeasure(null);
-    // Auto-start extruding if a closed sketch profile is already selected!
     for (const id of ctx.selection()) {
       const entity = ctx.entityById(id);
       if (!entity || entity.category !== "sketch") continue;
@@ -466,7 +427,6 @@ export const extrudeTool: ToolHandler = {
         startExtrude(picked.chain, ctx);
         return true;
       }
-      // Also allow clicking any 3D solid face to push/pull that face!
       const face = ctx.pickFace(event);
       if (face) {
         ctx.setSelectionRef({
@@ -550,8 +510,6 @@ export const extrudeTool: ToolHandler = {
   hint: () => "Extrude / Cut - click closed profile, drag outward to add or inward into a solid to Cut",
 };
 
-// ----------------------------------------------------------------- revolve
-
 interface RevolveDraft {
   profile: THREE.Vector3[];
   plane: THREE.Plane;
@@ -565,13 +523,6 @@ interface RevolveDraft {
 
 let rev: RevolveDraft | null = null;
 
-/**
- * Compute the local-to-world orientation quaternion for a revolve solid so that:
- * - Local +Y aligns with `axis`
- * - Local +Z aligns with the radial direction from the axis toward the profile
- *   (matching `shapes::revolve_solid` and `THREE.LatheGeometry` which place
- *   phi = 0 at `[0, y, r]` in the +Z / Y half-plane).
- */
 function frameQuat(axis: THREE.Vector3, profile: THREE.Vector3[], origin: THREE.Vector3): THREE.Quaternion {
   const yAxis = axis.clone().normalize();
   let radial = new THREE.Vector3();
@@ -592,8 +543,6 @@ function frameQuat(axis: THREE.Vector3, profile: THREE.Vector3[], origin: THREE.
 }
 
 function latheProfile(points: [number, number][]): [number, number][] {
-  // Preserve vertex order along the profile chain so non-monotonic profiles
-  // (arcs, C-shapes, multi-segment polylines) are not scrambled!
   return [...points];
 }
 
@@ -719,7 +668,6 @@ export const revolveTool: ToolHandler = {
       ctx.setStatus("Move to set the sweep angle (or type angle + Enter) - click to commit");
       return true;
     }
-    // Phase 3: click commits.
     commitRevolve(ctx);
     ctx.setStatus("Revolved - pick another open profile");
     return true;
@@ -773,7 +721,7 @@ export const revolveTool: ToolHandler = {
     const d = rev;
     if (!d) return;
     if (d.axis) {
-      d.axis = null; // back to re-picking the second axis point
+      d.axis = null;
       d.typed = "";
       clearDraft(ctx);
       ctx.showMeasure(null);
@@ -789,8 +737,6 @@ export const revolveTool: ToolHandler = {
   },
   hint: () => "Revolve - click an open profile, two axis points, then set angle",
 };
-
-// ------------------------------------------------------------------- sweep
 
 let sweepPath: THREE.Vector3[] | null = null;
 let sweepRadius = 1;
@@ -923,8 +869,6 @@ export const sweepTool: ToolHandler = {
   hint: () => "Sweep - click an open path, then move or type radius + Enter",
 };
 
-// -------------------------------------------------------------------- loft
-
 let loftSections: THREE.Vector3[][] = [];
 
 function ribbonGeometry(sections: THREE.Vector3[][]): THREE.BufferGeometry | null {
@@ -944,7 +888,6 @@ function ribbonGeometry(sections: THREE.Vector3[][]): THREE.BufferGeometry | nul
       positions.push(a.x, a.y, a.z, c.x, c.y, c.z, dd.x, dd.y, dd.z);
     }
   }
-  // Add fan caps on the first and last sections so the preview looks solid
   const addCap = (ring: THREE.Vector3[], flip: boolean) => {
     if (ring.length < 3) return;
     const center = new THREE.Vector3();

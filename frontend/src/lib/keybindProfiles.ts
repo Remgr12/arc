@@ -1,15 +1,6 @@
 import { create } from "zustand";
 import { TOOLS } from "../data/tools";
 
-// --------------------------------------------------------------------------
-// Keybind profiles. A profile maps action ids (tools and commands) to key
-// bindings. The built-in "Classic" profile mirrors the historical default
-// layout; users can create, rename, reset and delete their own profiles and
-// edit every binding with a live capture field. Stored in localStorage.
-//
-// A binding is a canonical string like "ctrl+shift+z", "delete", "b" or "f5".
-// --------------------------------------------------------------------------
-
 export type Binding = string;
 
 export interface KeybindProfile {
@@ -105,8 +96,6 @@ export const DEFAULT_BINDINGS: Record<string, Binding[]> = {
   "app:settings": ["ctrl,"],
 };
 
-// ------------------------------------------------------------- binding helpers
-
 const BARE_MODIFIERS = new Set([
   "shift",
   "control",
@@ -122,7 +111,6 @@ const BARE_MODIFIERS = new Set([
   "unidentified",
 ]);
 
-/** Canonical binding for a keyboard event, or null for bare modifiers. */
 export function eventBinding(e: KeyboardEvent): Binding | null {
   const parts: string[] = [];
   if (e.ctrlKey) parts.push("ctrl");
@@ -153,7 +141,6 @@ const DISPLAY_LABELS: Record<string, string> = {
   arrowright: "Right",
 };
 
-/** Human display for a canonical binding, e.g. "Ctrl Shift Z". */
 export function formatBinding(binding: Binding): string {
   return binding
     .split("+")
@@ -166,7 +153,6 @@ export function formatBinding(binding: Binding): string {
     .join(" ");
 }
 
-/** Map of binding -> action id, first writer wins. */
 export function bindingMapOf(bindings: Record<string, Binding[]>): Map<Binding, string> {
   const map = new Map<Binding, string>();
   for (const [action, list] of Object.entries(bindings)) {
@@ -175,7 +161,6 @@ export function bindingMapOf(bindings: Record<string, Binding[]>): Map<Binding, 
   return map;
 }
 
-/** Which action already owns this binding inside a profile (if any). */
 export function conflictFor(
   bindings: Record<string, Binding[]>,
   binding: Binding,
@@ -186,8 +171,6 @@ export function conflictFor(
   }
   return null;
 }
-
-// ----------------------------------------------------------------------- store
 
 interface ProfileState {
   profiles: KeybindProfile[];
@@ -233,7 +216,6 @@ function loadPersisted(): { profiles: KeybindProfile[]; activeId: string } {
       return { profiles, activeId };
     }
   } catch {
-    // ignore corrupt state
   }
   return { profiles: [makeBuiltin()], activeId: "classic" };
 }
@@ -333,7 +315,6 @@ useKeybindStore.subscribe((state) => {
   try {
     localStorage.setItem(STORE_KEY, data);
   } catch {
-    // ignore storage failures
   }
 });
 

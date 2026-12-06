@@ -1,17 +1,5 @@
 import { create } from "zustand";
 
-// --------------------------------------------------------------------------
-// Themes. A theme is a flat set of hex colors: the Tailwind scale used by the
-// UI plus three viewport colors. Built-ins ship in code; custom themes are
-// stored in localStorage and can be imported/exported as simple JSON files:
-
-//   { "name": "My theme", "colors": { "base-100": "#131313", ... } }
-
-// A flat file without the wrapper works too, and a few shorthand aliases
-// ("accent", "background", "grid", "grid-line") are accepted. Missing keys
-// fall back to the default theme.
-// --------------------------------------------------------------------------
-
 export const THEME_COLOR_KEYS = [
   "base-50",
   "base-100",
@@ -125,7 +113,6 @@ export interface ParseResult {
   error?: string;
 }
 
-/** Parse an imported theme from raw file text. */
 export function parseThemeFile(text: string, fallbackName: string, id: string): ParseResult {
   let data: unknown;
   try {
@@ -242,7 +229,6 @@ function loadPersisted(): { custom: Theme[]; activeId: string } {
       return { custom, activeId: typeof data.activeId === "string" ? data.activeId : DEFAULT_THEME.id };
     }
   } catch {
-    // ignore corrupt state
   }
   return { custom: [], activeId: DEFAULT_THEME.id };
 }
@@ -281,7 +267,6 @@ useThemeStore.subscribe((state) => {
       JSON.stringify({ custom: state.custom, activeId: state.activeId }),
     );
   } catch {
-    // storage may be unavailable; theme still applies for the session
   }
 });
 

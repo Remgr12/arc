@@ -134,7 +134,6 @@ export function CommandPalette() {
   );
 }
 
-/** Lightweight subsequence fuzz score; -1 means no match. */
 function fuzzy(text: string, query: string): number {
   let ti = 0;
   let score = 0;

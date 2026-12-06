@@ -105,17 +105,14 @@ export const TOOLS: ToolDef[] = [
   { id: "dimension", label: "Dimension", tip: "Annotate the distance between two points", icon: Ruler, group: "annotate" },
 ];
 
-/** Kept for compatibility with older profiles stored in localStorage. */
 export const LEGACY_SKETCH: ToolId = "sketch";
 
 export const TOOL_BY_ID = new Map(TOOLS.map((t) => [t.id, t]));
 
-/** Tailwind-average canvas colors for the Items list, mirroring rust category defaults. */
 export const TOOL_COLORS: Partial<Record<ToolId, string>> = {
   line: "#4ea3ff",
 };
 
-/** Default geometry payloads for one-click creation fallbacks (command line etc.). */
 export const DEFAULT_GEOMETRY: Partial<Record<ToolId, Geometry>> = {
   box: { type: "box", width: 60, depth: 60, height: 20, corner_radius: 0 },
   sphere: { type: "sphere", radius: 30, segments: 32 },
@@ -142,7 +139,6 @@ export const DEFAULT_GEOMETRY: Partial<Record<ToolId, Geometry>> = {
   level: { type: "level_datum", name: "Level 1", elevation: 0 },
 };
 
-/** Export format choices shared by the File menu and command palette. */
 export const EXPORT_FORMATS: { id: string; label: string; ext: string }[] = [
   { id: "obj", label: "Export OBJ", ext: "obj" },
   { id: "stl", label: "Export STL", ext: "stl" },

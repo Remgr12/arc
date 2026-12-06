@@ -14,7 +14,6 @@ import { useArcStore } from "../lib/store";
 import { Button, SelectField } from "./ui";
 import { useWindowControlsStyle, detectPlatform, type WindowControlsStyle } from "../lib/platform";
 
-/** Appearance section of the settings dialog: pick, import, export themes. */
 export function ThemeSettings() {
   const custom = useThemeStore((s) => s.custom);
   const activeId = useThemeStore((s) => s.activeId);

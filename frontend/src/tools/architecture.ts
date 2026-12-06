@@ -11,18 +11,10 @@ import {
   type PlanarFace,
 } from "./bimSketch";
 
-// ---------------------------------------------------------------------------
-// Architecture / BIM tools
-// Modeled after Revit & BIMCraft with smooth interactive previews,
-// dynamic dimension HUD, wall-hosted openings, storey management,
-// and intelligent grid/angle snapping.
-// ---------------------------------------------------------------------------
-
 function flatXZ(p: THREE.Vector3): [number, number] {
   return [Number(p.x.toFixed(2)), Number(p.z.toFixed(2))];
 }
 
-/** Returns the active building storey's elevation, height, and name. */
 export function getActiveStorey(): {
   elevation: number;
   height: number;
@@ -70,7 +62,6 @@ export function formatAreaUnit(m2Val: number): string {
   return `${m2Val.toFixed(2)} m²`;
 }
 
-/** Result of snapping an opening (door/window) to a host wall segment. */
 export interface WallSnapResult {
   wallEntity: EntityData;
   p0: THREE.Vector2;
@@ -84,7 +75,6 @@ export interface WallSnapResult {
   elevation: number;
 }
 
-/** Finds the nearest wall segment in the scene to host a door or window. */
 export function findNearestWallSegment(
   cursorWorld: THREE.Vector3,
   scene: SceneData | null,
@@ -148,16 +138,10 @@ export function findNearestWallSegment(
   return bestResult;
 }
 
-// ===========================================================================
-// 1. WALL TOOL
-// Continuous polyline wall with live thickness/height HUD, wall types,
-// and clean miter preview. Inspired by Revit & BIMCraft.
-// ===========================================================================
-
 export interface WallPreset {
   id: string;
   label: string;
-  width: number; // in cm
+  width: number;
   desc: string;
 }
 
@@ -177,7 +161,7 @@ export const WALL_LOCATION_LINES: { id: WallLocationLine; label: string }[] = [
   { id: "interior", label: "Interior Face" },
 ];
 
-export let activeWallPresetIndex = 1; // Default: 200mm Standard
+export let activeWallPresetIndex = 1;
 export let activeWallLocationLine: WallLocationLine = "centerline";
 
 export function setWallPresetIndex(index: number): void {
@@ -242,7 +226,6 @@ function buildWallSegmentPreview(
   mesh.renderOrder = 997;
   group.add(mesh);
 
-  // Centerline / cursor snap guideline
   const lineMat = new THREE.LineBasicMaterial({
     color: 0x38bdf8,
     linewidth: 1.5,
@@ -272,7 +255,6 @@ export const wallTool: ToolHandler = {
       anchor: wallStartPoint ?? undefined,
     }).point;
 
-    // First click: sets initial point of the wall chain
     if (!wallStartPoint) {
       wallStartPoint = snapped.clone();
       wallFirstPoint = snapped.clone();
@@ -284,11 +266,10 @@ export const wallTool: ToolHandler = {
       return true;
     }
 
-    // Subsequent click: commit wall segment immediately
     const dx = snapped.x - wallStartPoint.x;
     const dz = snapped.z - wallStartPoint.z;
     const len = Math.hypot(dx, dz);
-    if (len < 10) return true; // ignore tiny jitter / accidental click
+    if (len < 10) return true;
 
     const closingLoop =
       wallFirstPoint !== null &&
@@ -296,7 +277,6 @@ export const wallTool: ToolHandler = {
 
     const target = closingLoop ? wallFirstPoint!.clone() : snapped.clone();
 
-    // Compute location line offset
     const segDx = target.x - wallStartPoint.x;
     const segDz = target.z - wallStartPoint.z;
     const segLen = Math.hypot(segDx, segDz);
@@ -346,20 +326,18 @@ export const wallTool: ToolHandler = {
       anchor: wallStartPoint,
     }).point;
 
-    // Check loop closure snap to initial point
     if (
       wallFirstPoint &&
       cursor.distanceTo(wallFirstPoint) < Math.max(25, ctx.settings.gridSize * 0.7)
     ) {
       cursor = wallFirstPoint.clone();
     } else {
-      // Orthogonal snap assistance (lock to nearest 0°, 45°, 90°, 135°, 180°)
       const dx = cursor.x - wallStartPoint.x;
       const dz = cursor.z - wallStartPoint.z;
       const dist = Math.hypot(dx, dz);
       if (dist > 15) {
         const angle = Math.atan2(dz, dx);
-        const snapStep = Math.PI / 4; // 45 degrees
+        const snapStep = Math.PI / 4;
         const nearestAngle = Math.round(angle / snapStep) * snapStep;
         if (Math.abs(angle - nearestAngle) < 0.12) {
           cursor = new THREE.Vector3(
@@ -457,12 +435,6 @@ export const wallTool: ToolHandler = {
     `Wall - Click points to place continuous walls - Space: flip alignment (${activeWallLocationLine}) - Esc: finish chain - [1-5]: preset`,
 };
 
-// ===========================================================================
-// 2. DOOR TOOL
-// Wall-hosted door with centerline snapping, frame + 2D swing arc,
-// and flip hand / facing controls. Modeled after BIMCraft.
-// ===========================================================================
-
 export interface DoorPreset {
   id: string;
   label: string;
@@ -535,7 +507,6 @@ function buildDoorPreview(
   frameMesh.renderOrder = 998;
   group.add(frameMesh);
 
-  // 2D Swing arc wireframe
   const arcSteps = 16;
   const arcPts: THREE.Vector3[] = [];
   const sgn = draft.flipHand ? -1 : 1;
@@ -554,7 +525,6 @@ function buildDoorPreview(
   const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
   group.add(new THREE.Line(arcGeo, lineMat));
 
-  // If hosted on a wall, draw temporary dimension clearance guides to corners
   if (snapResult) {
     const halfW = preset.width / 2;
     const clA = Math.max(0, snapResult.offset - halfW);
@@ -575,7 +545,6 @@ function buildDoorPreview(
     guideLine.computeLineDistances();
     group.add(guideLine);
 
-    // Dimension tick marks at wall corners
     const tickMat = new THREE.LineBasicMaterial({ color: 0x22c55e, depthTest: false });
     const tickGeoA = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-halfW - clA, 0.05, -depth / 2 - 5),
@@ -715,12 +684,6 @@ export const doorTool: ToolHandler = {
     `Door - Click to place (snaps to wall centerline) - Space: flip hand, F: flip facing, [1-5]: switch size (${DOOR_PRESETS[activeDoorPresetIndex]?.label})`,
 };
 
-// ===========================================================================
-// 3. WINDOW TOOL
-// Wall-hosted window with surround frame, sill, panes, and wall alignment.
-// Modeled after BIMCraft.
-// ===========================================================================
-
 export interface WindowPreset {
   id: string;
   label: string;
@@ -776,19 +739,16 @@ function buildWindowPreview(
   group.rotation.y = rotY;
 
   const mat = previewMaterial(ctx);
-  // Frame
   const frameGeo = new THREE.BoxGeometry(preset.width, preset.height, depth);
   const frameMesh = new THREE.Mesh(frameGeo, mat);
   frameMesh.renderOrder = 998;
   group.add(frameMesh);
 
-  // Sill projection
   const sillGeo = new THREE.BoxGeometry(preset.width + 12, 6, depth + 8);
   const sillMesh = new THREE.Mesh(sillGeo, mat);
   sillMesh.position.set(0, -preset.height / 2 - 3, 0);
   group.add(sillMesh);
 
-  // Glazing / glass pane preview
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     transparent: true,
@@ -799,7 +759,6 @@ function buildWindowPreview(
   const glassMesh = new THREE.Mesh(glassGeo, glassMat);
   group.add(glassMesh);
 
-  // Host snap line & temporary dimension guides
   if (snapResult) {
     const halfW = preset.width / 2;
     const clA = Math.max(0, snapResult.offset - halfW);
@@ -820,7 +779,6 @@ function buildWindowPreview(
     guideLine.computeLineDistances();
     group.add(guideLine);
 
-    // Dimension tick marks at wall corners
     const tickMat = new THREE.LineBasicMaterial({ color: 0x22c55e, depthTest: false });
     const tickGeoA = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-halfW - clA, -preset.height / 2 - sillHeight, -depth / 2 - 5),
@@ -965,12 +923,6 @@ export const windowTool: ToolHandler = {
     `Window - Click to place (snaps to wall) - [1-5]: switch size (${WINDOW_PRESETS[activeWindowPresetIndex]?.label}) - [ / ]: sill height ±10cm`,
 };
 
-// ===========================================================================
-// 4. SLAB / FLOOR TOOL
-// Polygon footprint floor plate with thickness, live area takeoff HUD,
-// 1-click room auto-detection, and storey level binding. Modeled after BIMCraft.
-// ===========================================================================
-
 let slabPoints: THREE.Vector3[] = [];
 let hoveredSlabRoom: PlanarFace | null = null;
 export const SLAB_DEFAULT_THICKNESS = 20;
@@ -1098,7 +1050,6 @@ export const slabTool: ToolHandler = {
     const raw = ctx.planePoint(event, storey.elevation);
     if (!raw) return true;
 
-    // 1-Click placement inside detected room
     if (slabPoints.length === 0 && hoveredSlabRoom) {
       const areaM2 = hoveredSlabRoom.areaM2;
       const name = `Floor Slab (${formatAreaUnit(areaM2)})`;
@@ -1123,7 +1074,6 @@ export const slabTool: ToolHandler = {
       anchor: slabPoints[slabPoints.length - 1],
     }).point;
 
-    // Closing the boundary on first point
     if (slabPoints.length >= 3 && snapped.distanceTo(slabPoints[0]) < ctx.settings.gridSize * 0.7) {
       commitSlab(ctx);
       return true;
@@ -1142,7 +1092,6 @@ export const slabTool: ToolHandler = {
     if (!raw) return;
 
     if (slabPoints.length === 0) {
-      // 1-Click Room auto-detect
       const scene = useArcStore.getState().scene;
       const face = scene?.entities ? findEnclosedRoomAt(flatXZ(raw), scene.entities, storey.elevation) : null;
       if (face) {
@@ -1159,7 +1108,6 @@ export const slabTool: ToolHandler = {
         ctx.showMeasure(null);
       }
     } else {
-      // Manual vertex boundary mode
       const cursor = ctx.snap(raw, {
         extraPoints: slabPoints,
         anchor: slabPoints[slabPoints.length - 1],
@@ -1197,14 +1145,9 @@ export const slabTool: ToolHandler = {
   hint: () => "Floor Slab - Click inside enclosed walls for 1-click slab, or click boundary vertices",
 };
 
-// ===========================================================================
-// 5. ROOF TOOL
-// Pitch angle, eaves overhang, gable or hip roof. Modeled after BIMCraft.
-// ===========================================================================
-
 let roofAnchor: THREE.Vector3 | null = null;
 export const ROOF_PITCH_PRESETS = [15, 22.5, 30, 45];
-export let activeRoofPitchIndex = 2; // Default: 30 degrees
+export let activeRoofPitchIndex = 2;
 export const ROOF_DEFAULT_OVERHANG = 40;
 
 export function setRoofPitchIndex(index: number): void {
@@ -1361,11 +1304,6 @@ export const roofTool: ToolHandler = {
     `Roof - Click two diagonal corners to span footprint, or click Fit Building Roof in ribbon - [1-4]: pitch (${ROOF_PITCH_PRESETS[activeRoofPitchIndex]}°)`,
 };
 
-// ===========================================================================
-// 6. COLUMN TOOL
-// Circular or square architectural/structural columns with grid snapping.
-// ===========================================================================
-
 export interface ColumnPreset {
   id: string;
   label: string;
@@ -1456,11 +1394,6 @@ export const columnTool: ToolHandler = {
     `Column - Click point or grid intersection to place - [1-4]: switch type (${COLUMN_PRESETS[activeColumnPresetIndex]?.label})`,
 };
 
-// ===========================================================================
-// 7. BEAM TOOL
-// Structural horizontal framing beam between two points at ceiling level.
-// ===========================================================================
-
 let beamStart: THREE.Vector3 | null = null;
 export const BEAM_DEFAULT_WIDTH = 20;
 export const BEAM_DEFAULT_HEIGHT = 40;
@@ -1546,11 +1479,6 @@ export const beamTool: ToolHandler = {
   hint: () => "Beam - Click start and end points for structural framing beam",
 };
 
-// ===========================================================================
-// 8. STAIR TOOL
-// Interactive staircase with rise, run, and risers calculated to storey height.
-// ===========================================================================
-
 let stairStart: THREE.Vector3 | null = null;
 
 export const stairTool: ToolHandler = {
@@ -1633,12 +1561,6 @@ export const stairTool: ToolHandler = {
   },
   hint: () => "Stair - Click start and drag flight direction to meet storey height",
 };
-
-// ===========================================================================
-// 9. ROOM / SPACE TOOL
-// Defines space boundaries with live area takeoff and room presets.
-// 1-Click automatic enclosed room detection modeled after BIMCraft.
-// ===========================================================================
 
 export interface RoomPreset {
   name: string;
@@ -1750,7 +1672,6 @@ export const roomTool: ToolHandler = {
     const raw = ctx.planePoint(event, storey.elevation);
     if (!raw) return true;
 
-    // 1-Click placement inside detected enclosed wall room
     if (roomCorners.length === 0 && hoveredEnclosedRoom) {
       const preset = ROOM_PRESETS[activeRoomPresetIndex] ?? ROOM_PRESETS[0];
       const areaM2 = hoveredEnclosedRoom.areaM2;
@@ -1774,7 +1695,6 @@ export const roomTool: ToolHandler = {
       return true;
     }
 
-    // Manual corner points mode
     const p = ctx.snap(raw, {
       extraPoints: roomCorners,
       anchor: roomCorners[roomCorners.length - 1],
@@ -1821,7 +1741,6 @@ export const roomTool: ToolHandler = {
     if (!raw) return;
 
     if (roomCorners.length === 0) {
-      // 1-Click auto room detection
       const scene = useArcStore.getState().scene;
       const face = scene?.entities ? findEnclosedRoomAt(flatXZ(raw), scene.entities, storey.elevation) : null;
       if (face) {
@@ -1839,7 +1758,6 @@ export const roomTool: ToolHandler = {
         ctx.showMeasure(null);
       }
     } else {
-      // Manual corner points mode
       const cursor = ctx.snap(raw, {
         extraPoints: roomCorners,
         anchor: roomCorners[roomCorners.length - 1],
@@ -1876,11 +1794,6 @@ export const roomTool: ToolHandler = {
   hint: () =>
     `Room - Click inside enclosed walls for 1-click room tag, or click corners - [1-9]: switch template (${ROOM_PRESETS[activeRoomPresetIndex]?.name})`,
 };
-
-// ===========================================================================
-// 10. COMPONENT / FURNITURE TOOL
-// Places architectural components (sofa, table, desk, chair, bed, cabinet, sink, toilet).
-// ===========================================================================
 
 export type ArchComponentKind =
   | "sofa"
@@ -2000,7 +1913,6 @@ export const componentTool: ToolHandler = {
   hint: () => "Furniture - Click to place - Space = rotate 45° - Keys 1-8 switch kind",
 };
 
-/** Get the current BIM options state for the contextual ribbon in ModeBanner. */
 export function getBimOptionsState() {
   return {
     wallPreset: WALL_PRESETS[activeWallPresetIndex] ?? WALL_PRESETS[1],
@@ -2024,11 +1936,6 @@ export function getBimOptionsState() {
     compRotation: compRotationDeg,
   };
 };
-
-// ===========================================================================
-// 11. GRID TOOL
-// Architectural structural datum grid line with numbered bubble heads.
-// ===========================================================================
 
 let gridStart: THREE.Vector3 | null = null;
 
@@ -2092,11 +1999,6 @@ export const gridTool: ToolHandler = {
   },
   hint: () => "Grid - Click start and end points for structural datum grid",
 };
-
-// ===========================================================================
-// 12. LEVEL TOOL
-// Architectural building storey level datum plane.
-// ===========================================================================
 
 export const levelTool: ToolHandler = {
   id: "level",

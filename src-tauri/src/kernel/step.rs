@@ -1,10 +1,3 @@
-//! STEP (ISO 10303-21) import/export via `truck-stepio` + `ruststep`.
-//!
-//! Import parses STEP into truck shells holding step-geometry enums
-//! (lines, circles, NURBS, ...) and tessellates them with
-//! `truck-meshalgo`, producing plain `ImportedMesh` payloads. STEP
-//! export serializes arc B-rep solids back to AP-style STEP text.
-
 use std::result::Result;
 
 use crate::core::Transform;
@@ -18,14 +11,10 @@ use truck_topology::compress::CompressedShell;
 use truck_base::cgmath64::Transform as _;
 use truck_modeling::Solid;
 
-/// STEP-imported curve/surface geometry enums.
 pub type StepCurve = truck_stepio::r#in::step_geometry::Curve3D;
-/// STEP-imported curve/surface geometry enums.
 pub type StepSurface = truck_stepio::r#in::step_geometry::Surface;
 
 impl Geometry {
-    /// STEP import into `(name, mesh payload, identity transform)`
-    /// tuples (one per STEP product with a volume model).
     pub fn from_step_mesh(text: &str) -> Result<Vec<(String, Geometry, Transform)>, String> {
         let table = Table::from_step(text)
             .ok_or_else(|| "STEP parse failed: no data section".to_string())?;
@@ -96,7 +85,6 @@ impl Geometry {
     }
 }
 
-/// Apply a placement matrix to all positions of a polygon mesh.
 fn transform_polygon(
     polygon: &truck_polymesh::PolygonMesh,
     matrix: &truck_base::cgmath64::Matrix4,
@@ -108,7 +96,6 @@ fn transform_polygon(
     out
 }
 
-/// PolygonMesh -> indexed mesh data (fan-triangulated polygons).
 fn polygon_to_mesh_data(polygon: &truck_polymesh::PolygonMesh) -> (Vec<[f64; 3]>, Vec<u32>) {
     let positions: Vec<[f64; 3]> = polygon
         .positions()
@@ -137,7 +124,6 @@ fn polygon_to_mesh_data(polygon: &truck_polymesh::PolygonMesh) -> (Vec<[f64; 3]>
     (positions, indices)
 }
 
-/// Export a solid to STEP text (AP-style header + B-rep entities).
 pub fn export_solid(solid: &Solid, name: &str) -> Result<String, String> {
     let compressed = solid.compress();
     let repr = StepDesign::from_model(out::StepModel::from(&compressed));
@@ -152,9 +138,6 @@ pub fn export_solid(solid: &Solid, name: &str) -> Result<String, String> {
     Ok(step_string)
 }
 
-/// Export every visible B-rep entity of the document as one STEP file
-/// (multiple shapes are fused by boolean union; mesh-only payloads are
-/// not representable and make the call fail).
 pub fn export_document(doc: &crate::core::Document) -> Result<String, String> {
     let mut solids: Vec<Solid> = Vec::new();
     for e in doc.entities.values() {

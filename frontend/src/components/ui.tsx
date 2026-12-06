@@ -517,7 +517,7 @@ export function Modal({
     dialogRef.current?.focus();
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (uiCapture.active) return; // capture fields own Escape while active
+        if (uiCapture.active) return;
         e.stopPropagation();
         onClose();
       }

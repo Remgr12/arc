@@ -9,10 +9,6 @@ use tauri::{AppHandle, Manager};
 use crate::commands;
 use crate::state::TransformUpdate;
 
-/// Start the local automation bridge: a localhost-only, line-delimited JSON
-/// server exposing the same command surface as the webview IPC, so external
-/// tooling can drive the editor while every mutation still emits events,
-/// records undo history and fires plugin hooks.
 pub fn start(app: AppHandle, info_path: PathBuf) {
     std::thread::spawn(move || run(app, info_path));
 }

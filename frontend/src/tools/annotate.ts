@@ -3,16 +3,9 @@ import type { ToolContext, ToolHandler } from "./types";
 import { previewLine } from "./sketch";
 import { previewMaterial } from "./primitives";
 
-// ---------------------------------------------------------------------------
-// Annotation tools: dimension and wall. Both collect points on the ground
-// plane; dimension commits after two points, walls on Enter or double-click.
-// ---------------------------------------------------------------------------
-
 function flat(p: THREE.Vector3): [number, number, number] {
   return [p.x, p.y, p.z];
 }
-
-// ----------------------------------------------------------------- dimension
 
 let dim: {
   points: THREE.Vector3[];
@@ -98,8 +91,6 @@ export const dimensionTool: ToolHandler = {
   hint: () => "Dimension - click or drag two points",
 };
 
-// ---------------------------------------------------------------------- wall
-
 const WALL_WIDTH = 10;
 const WALL_HEIGHT = 80;
 
@@ -162,7 +153,6 @@ export const wallTool: ToolHandler = {
     const raw = ctx.planePoint(event, 0);
     if (!raw) return true;
     const snapped = ctx.snap(raw).point;
-    // Clicking the first point again finishes the loop.
     if (wall.points.length >= 2 && snapped.distanceTo(wall.points[0]) < ctx.settings.gridSize * 0.6) {
       wall.points.push(wall.points[0].clone());
       commitWall(ctx);

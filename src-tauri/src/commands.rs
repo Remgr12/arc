@@ -1,6 +1,3 @@
-//! Tauri command surface. All scene-mutating commands record undo history,
-//! and emit `arc://scene` so the webview stays in sync.
-
 use crate::core::annotation::{Annotation, AnnotationKind, DimensionGeometry};
 use crate::core::constraints::{
     Constraint, ConstraintExpression, ConstraintType, GeometryParameter,
@@ -19,8 +16,6 @@ use crate::state::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 use tauri::{AppHandle, Emitter, Manager, State};
-
-// ------------------------------------------------------------ event helpers
 
 pub fn emit_scene(app: &AppHandle, state: &SharedState, document_id: &str) {
     let payload = state
@@ -70,9 +65,6 @@ fn fire_plugin_hook(
     }
 }
 
-// ------------------------------------------------------------ shared helpers
-
-/// Create an entity from a JSON geometry payload (also used by Lua plugins).
 pub fn helpers_add_entity(
     app: &AppHandle,
     state: &SharedState,
@@ -83,7 +75,6 @@ pub fn helpers_add_entity(
     helpers_add_entity_with_transform(app, state, document_id, geometry, name, None)
 }
 
-/// Create an entity with an initial transform in one atomic undo step.
 pub fn helpers_add_entity_with_transform(
     app: &AppHandle,
     state: &SharedState,
@@ -118,7 +109,6 @@ pub fn helpers_add_entity_with_transform(
     Ok(out)
 }
 
-/// Apply one transform to multiple entities (also used by Lua plugins).
 pub fn helpers_set_transform(
     app: &AppHandle,
     state: &SharedState,
@@ -167,8 +157,6 @@ fn parse_one(s: &str) -> Result<EntityId, String> {
     EntityId::parse(s).ok_or_else(|| format!("bad id {s}"))
 }
 
-// ------------------------------------------------------------ app state
-
 #[tauri::command]
 pub fn get_state(app: AppHandle, state: State<'_, SharedState>) -> AppOverview {
     let s = state.lock();
@@ -184,8 +172,6 @@ pub fn get_state(app: AppHandle, state: State<'_, SharedState>) -> AppOverview {
 pub fn get_plugins(plugins: State<'_, PluginLock>) -> Vec<crate::state::PluginInfo> {
     plugins.lock().info()
 }
-
-// ------------------------------------------------------------ documents
 
 #[allow(unused_variables, unused_mut)]
 #[tauri::command]
@@ -249,7 +235,6 @@ pub fn close_document(
         if s.active.as_deref() == Some(&id) {
             s.active = s.order.last().cloned();
         }
-        // Keep the workspace usable: never leave it with no document.
         if s.active.is_none() {
             let new_id = s.next_doc_id();
             let name = format!("Untitled {}", s.doc_counter);
@@ -272,7 +257,6 @@ pub fn open_document(
     open_document_impl(&app, &state, Some(&plugins), &path)
 }
 
-/// Shared by the `open_document` command and startup session restore.
 pub fn open_document_impl(
     app: &AppHandle,
     state: &SharedState,
@@ -309,7 +293,6 @@ pub fn save_document(
     save_document_impl(&app, &state, Some(&plugins), &document_id, path.as_deref())
 }
 
-/// Shared by the `save_document` command and programmatic saves.
 pub fn save_document_impl(
     app: &AppHandle,
     state: &SharedState,
@@ -335,7 +318,6 @@ pub fn save_document_impl(
         }
     };
     if let Some(parent) = std::path::Path::new(&final_path).parent() {
-        // Typed workspace folders may not exist yet - make saving self-healing.
         let _ = std::fs::create_dir_all(parent);
     }
     std::fs::write(&final_path, json).map_err(|e| format!("write failed: {e}"))?;
@@ -357,8 +339,6 @@ pub fn save_document_impl(
     let info = state.lock().doc_info(document_id).expect("exists");
     Ok(info)
 }
-
-// ------------------------------------------------------------ scene access
 
 #[tauri::command]
 pub fn get_scene(
@@ -393,8 +373,6 @@ pub fn get_entities(
             .collect()
     })
 }
-
-// ------------------------------------------------------------ entities
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct CreateEntityOut {
@@ -520,7 +498,6 @@ pub struct EntityPropsUpdate {
     pub name: Option<String>,
     pub visible: Option<bool>,
     pub locked: Option<bool>,
-    /// Some(None) clears the color; Some(Some(rgba)) sets it.
     pub color: Option<Option<[f64; 4]>>,
     pub layer_id: Option<String>,
 }
@@ -654,8 +631,6 @@ pub fn raycast(
     doc_ref(&state, &document_id, |d| d.raycast(origin, dir, tolerance))
 }
 
-// ------------------------------------------------------------ history
-
 #[tauri::command]
 pub fn undo(
     app: AppHandle,
@@ -691,8 +666,6 @@ pub fn redo(
     emit_scene(&app, &state, &document_id);
     Ok(label)
 }
-
-// ------------------------------------------------------------ layers
 
 #[tauri::command]
 pub fn add_layer(
@@ -811,8 +784,6 @@ pub fn set_active_layer(
     emit_scene(&app, &state, &document_id);
     Ok(())
 }
-
-// ------------------------------------------------------------ architecture & BIM
 
 #[tauri::command]
 pub fn set_project_mode(
@@ -1082,8 +1053,6 @@ pub fn get_building_schedule(
     })
 }
 
-// ------------------------------------------------------------ settings
-
 #[tauri::command]
 pub fn get_settings(state: State<'_, SharedState>) -> Settings {
     state.lock().settings.clone()
@@ -1152,7 +1121,6 @@ pub fn delete_project(
         return Err("project file not found".into());
     }
 
-    // If open in memory, close it
     let matching_ids: Vec<String> = {
         let s = state.lock();
         s.doc_paths
@@ -1165,7 +1133,6 @@ pub fn delete_project(
         let _ = close_document(app.clone(), state.clone(), id);
     }
 
-    // Remove thumbnail if present
     if let Some(thumb) = thumbnail_path(p) {
         if thumb.is_file() {
             let _ = std::fs::remove_file(thumb);
@@ -1176,9 +1143,6 @@ pub fn delete_project(
     Ok(())
 }
 
-// ------------------------------------------------------------ project thumbnails
-
-/// `<name>.thumbnail.png` sitting beside the .arc file.
 fn thumbnail_path(project_path: &std::path::Path) -> Option<std::path::PathBuf> {
     let stem = project_path.file_stem()?.to_str()?;
     if stem.is_empty() {
@@ -1188,8 +1152,6 @@ fn thumbnail_path(project_path: &std::path::Path) -> Option<std::path::PathBuf> 
     Some(parent.join(format!("{stem}.thumbnail.png")))
 }
 
-/// Store a base64 data-URL PNG captured from the viewport, beside the
-/// saved document. Best effort from the UI side - errors surface as strings.
 #[tauri::command]
 pub fn save_project_thumbnail(
     state: State<'_, SharedState>,
@@ -1215,7 +1177,6 @@ pub fn save_project_thumbnail(
     Ok(())
 }
 
-/// Base64 PNG for a project's stored thumbnail, if one exists.
 #[tauri::command]
 pub fn read_project_thumbnail(project_path: String) -> Option<String> {
     let target = thumbnail_path(std::path::Path::new(&project_path))?;
@@ -1236,8 +1197,6 @@ pub fn set_settings(app: AppHandle, state: State<'_, SharedState>, settings: Set
     let _ = app.emit("arc://settings", saved.clone());
     saved
 }
-
-// ------------------------------------------------------------ plugins
 
 #[tauri::command]
 pub fn reload_plugins(
@@ -1276,8 +1235,6 @@ pub fn set_plugin_enabled(
     let _ = app.emit("arc://settings", state.lock().settings.clone());
     Ok(())
 }
-
-// ------------------------------------------------------------ export
 
 #[tauri::command]
 pub fn export_scene(
@@ -1352,7 +1309,6 @@ fn export_obj(doc: &mut Document) -> String {
     out
 }
 
-/// Binary STL of all visible solid geometry (little-endian).
 fn export_stl_binary(doc: &mut Document) -> Vec<u8> {
     let mut tris: Vec<([f64; 3], [f64; 3], [f64; 3])> = vec![];
     let ids: Vec<EntityId> = doc
@@ -1394,8 +1350,6 @@ fn export_stl_binary(doc: &mut Document) -> Vec<u8> {
     out
 }
 
-/// All visible geometry baked into one world-space triangle buffer, for the
-/// single-mesh exporters in `crate::core::formats` (STL ASCII, glTF).
 fn merged_world_mesh(doc: &mut Document) -> MeshBuffer {
     let ids: Vec<EntityId> = doc
         .entities
@@ -1418,8 +1372,6 @@ fn merged_world_mesh(doc: &mut Document) -> MeshBuffer {
     merged
 }
 
-// ------------------------------------------------------------ import
-
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ImportReport {
     pub format: String,
@@ -1438,8 +1390,6 @@ fn format_name(format: Format) -> &'static str {
     }
 }
 
-/// DXF drawings live in the XY plane with +Z up, while arc's ground plane is
-/// XZ with +Y up; imported coordinates swap Y and Z so plans lie flat.
 fn dxf_point(p: [f64; 3]) -> [f64; 3] {
     [p[0], p[2], p[1]]
 }
@@ -1602,8 +1552,6 @@ pub fn import_file(
     })
 }
 
-// ------------------------------------------------------------ sheet metal
-
 #[tauri::command]
 pub fn sheetmetal_materials() -> Vec<SheetMetalMaterial> {
     crate::core::sheetmetal::default_materials()
@@ -1616,8 +1564,6 @@ pub fn sheetmetal_flat_pattern(spec: Json) -> Result<FlatPattern, String> {
     part.validate()?;
     crate::core::sheetmetal::flat_pattern(&part)
 }
-
-// ------------------------------------------------------------ annotations
 
 #[tauri::command]
 pub fn annotation_create(
@@ -1683,8 +1629,6 @@ pub fn annotation_geometry(
     registry.build_geometry(&id)
 }
 
-// ------------------------------------------------------------ constraints
-
 #[tauri::command]
 pub fn constraint_add(
     state: State<'_, SharedState>,
@@ -1735,9 +1679,6 @@ pub fn constraint_add(
     Ok(cstate.system.add_constraint(constraint))
 }
 
-/// The kernel reports only the first violation per `solve`; parse its id out
-/// of the message so the probe loop below can drop it and surface every
-/// remaining violation as well.
 fn violated_constraint_id(message: &str) -> Option<u64> {
     let rest = message.strip_prefix("constraint ")?;
     let end = rest.find(' ')?;
@@ -1766,8 +1707,6 @@ pub fn solve_constraints(
         let handle = cstate.handle(entity_id);
         cstate.system.update_entity(handle, entity);
     }
-    // Solve on a clone, dropping each reported violation so the next pass
-    // reveals further ones; the live system is left untouched.
     let mut violations: Vec<String> = Vec::new();
     let mut probe = cstate.system.clone();
     loop {
@@ -1785,8 +1724,6 @@ pub fn solve_constraints(
     }
     Ok(violations)
 }
-
-// ------------------------------------------------------------ materials + CSG
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct MaterialLibraryEntry {

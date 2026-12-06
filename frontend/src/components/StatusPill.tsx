@@ -3,11 +3,6 @@ import { cn } from "./ui";
 
 const fmt = (n: number) => Math.round(n * 10) / 10;
 
-// ---------------------------------------------------------------------------
-// Bottom-center contextual status pill: what tools tell the user right now,
-// plus live cursor coordinates. StatusBar keeps only counts / toggles.
-// ---------------------------------------------------------------------------
-
 export function StatusPill() {
   const statusMessage = useArcStore((s) => s.statusMessage);
   const scene = useArcStore((s) => s.scene);

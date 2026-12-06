@@ -61,7 +61,6 @@ export function BuildingScheduleDialog() {
     }
   }, [open, docId, sceneVersion]);
 
-  // Derive detailed entity records from the current scene for rich takeoffs
   const detailedData = useMemo(() => {
     if (!scene?.entities) return null;
 
@@ -211,22 +210,18 @@ export function BuildingScheduleDialog() {
     if (!schedule) return;
     let csv = "Category,Type/Mark,Width (mm),Height (mm),Length (m),Area (m²),Volume (m³),Level Elev (m)\n";
 
-    // Walls
     for (const w of detailedData?.walls ?? []) {
       csv += `Wall,${w.name},${w.widthMm},${(w.heightM * 1000).toFixed(0)},${w.lengthM.toFixed(2)},${w.areaM2.toFixed(2)},${w.volumeM3.toFixed(3)},+${w.elevationM.toFixed(2)}\n`;
     }
 
-    // Openings
     for (const o of detailedData?.openings ?? []) {
       csv += `${o.kind},${o.name},${o.widthMm},${o.heightMm},-,${o.areaM2.toFixed(2)},-,+${o.elevationM.toFixed(2)}\n`;
     }
 
-    // Rooms
     for (const r of schedule.rooms) {
       csv += `Room,${r.name} (${r.number}),-,-,-,${r.areaM2.toFixed(2)},-,-\n`;
     }
 
-    // Structure
     for (const s of detailedData?.structures ?? []) {
       csv += `${s.kind},${s.name},-,${s.desc},-,-,-,-\n`;
     }
@@ -267,7 +262,6 @@ export function BuildingScheduleDialog() {
       width="w-[880px]"
     >
       <div className="flex flex-col gap-4 text-[13px]">
-        {/* Navigation Tabs & Search Bar */}
         <div className="flex items-center justify-between border-b border-base-200 pb-2">
           <div className="flex items-center gap-1.5">
             <button
@@ -338,7 +332,6 @@ export function BuildingScheduleDialog() {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Metric / Imperial Unit Selector */}
             <div className="flex items-center rounded-lg border border-base-300 bg-base-100 p-0.5">
               <button
                 type="button"
@@ -385,7 +378,6 @@ export function BuildingScheduleDialog() {
           </div>
         </div>
 
-        {/* Content Area */}
         {loading && !schedule ? (
           <div className="py-16 text-center text-base-500">
             <RefreshCw size={20} className="mx-auto mb-2 animate-spin text-accent-500" />
@@ -399,7 +391,6 @@ export function BuildingScheduleDialog() {
           <div className="max-h-[500px] overflow-y-auto pr-1">
             {activeTab === "summary" && (
               <div className="flex flex-col gap-3.5">
-                {/* Metric Cards Grid */}
                 <div className="grid grid-cols-4 gap-3">
                   <div className="rounded-lg border border-base-200 bg-base-50/60 p-3">
                     <div className="flex items-center justify-between text-base-500">
@@ -470,7 +461,6 @@ export function BuildingScheduleDialog() {
                   </div>
                 </div>
 
-                {/* Building Storeys & Model Overview */}
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-lg border border-base-200 bg-base-50/40 p-3.5">
                     <div className="flex items-center gap-1.5 font-semibold text-xs text-base-800">
@@ -726,7 +716,6 @@ export function BuildingScheduleDialog() {
           </div>
         )}
 
-        {/* Dialog Footer */}
         <div className="flex items-center justify-between border-t border-base-200 pt-3 text-xs text-base-500">
           <div className="flex items-center gap-1.5">
             <Footprints size={12} className="text-accent-500" />

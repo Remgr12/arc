@@ -112,7 +112,6 @@ function saveMetaMap(map: Record<string, ProjectMeta>): void {
   try {
     localStorage.setItem(META_STORAGE_KEY, JSON.stringify(map));
   } catch {
-    // ignore
   }
 }
 
@@ -146,14 +145,12 @@ export function Dashboard() {
   const [opening, setOpening] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Sync with cached projects if available and state is empty
   useEffect(() => {
     if (cachedProjects.length > 0 && projects.length === 0) {
       setProjects(cachedProjects);
     }
   }, [cachedProjects, projects.length]);
 
-  // Editing category and tags for a project
   const [editingMeta, setEditingMeta] = useState<{
     path: string;
     name: string;
@@ -217,7 +214,6 @@ export function Dashboard() {
 
   useEffect(() => refresh(), [refresh]);
 
-  // Compute category counts for sidebar
   const categoryCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of projects) {
@@ -227,7 +223,6 @@ export function Dashboard() {
     return counts;
   }, [projects, metaMap]);
 
-  // Compute popular tags for sidebar
   const allTags = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of projects) {
@@ -239,7 +234,6 @@ export function Dashboard() {
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
   }, [projects, metaMap]);
 
-  // Counts by mode
   const cadCount = useMemo(() => {
     return projects.filter((p) => {
       const cat = metaMap[p.path]?.category?.toLowerCase();
@@ -254,7 +248,6 @@ export function Dashboard() {
     }).length;
   }, [projects, metaMap]);
 
-  // Filter and sort projects
   const filteredAndSorted = useMemo(() => {
     let result = projects.map((p) => {
       const meta = metaMap[p.path] ?? {};
@@ -398,9 +391,7 @@ export function Dashboard() {
 
   return (
     <div className="flex h-full w-full overflow-hidden bg-base-50 text-base-800 select-none">
-      {/* Refined Minimalist Sidebar */}
       <aside className="flex w-[268px] shrink-0 flex-col border-r border-base-200/80 bg-base-50">
-        {/* Workspace Header - Clean with no logo */}
         <div
           data-tauri-drag-region
           className="flex h-13 shrink-0 items-center justify-between border-b border-base-200/80 px-4"
@@ -415,9 +406,7 @@ export function Dashboard() {
           )}
         </div>
 
-        {/* Sidebar Body */}
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-3">
-          {/* Workspace Folder Card */}
           <section className="flex flex-col gap-1.5 rounded-xl border border-base-200/90 bg-base-100/70 p-3 shadow-xs">
             <div className="flex items-center justify-between text-[11px] font-medium text-base-500">
               <span className="flex items-center gap-1.5 font-semibold text-[10px] uppercase tracking-wider text-base-400">
@@ -451,7 +440,6 @@ export function Dashboard() {
             </div>
           </section>
 
-          {/* Primary Action Buttons */}
           <div className="flex flex-col gap-1.5">
             <button
               type="button"
@@ -498,7 +486,6 @@ export function Dashboard() {
             </div>
           </div>
 
-          {/* Navigation Views */}
           <section className="flex flex-col gap-0.5">
             <SectionLabel>Library</SectionLabel>
             <SidebarNavButton
@@ -550,7 +537,6 @@ export function Dashboard() {
             </SidebarNavButton>
           </section>
 
-          {/* Categories */}
           {categoryCounts.size > 0 && (
             <section className="flex flex-col gap-0.5">
               <div className="flex items-center justify-between px-2 pb-1">
@@ -600,7 +586,6 @@ export function Dashboard() {
             </section>
           )}
 
-          {/* Tags */}
           {allTags.length > 0 && (
             <section className="flex flex-col gap-1">
               <div className="flex items-center justify-between px-2 pb-0.5">
@@ -642,7 +627,6 @@ export function Dashboard() {
             </section>
           )}
 
-          {/* Active Documents in Editor */}
           {openDocuments.length > 0 && (
             <section className="flex flex-col gap-1">
               <SectionLabel>Open in Editor</SectionLabel>
@@ -686,7 +670,6 @@ export function Dashboard() {
           )}
         </div>
 
-        {/* Sidebar Footer */}
         <div className="flex flex-col gap-1 border-t border-base-200/80 p-3">
           {overview?.active && (
             <button
@@ -707,14 +690,11 @@ export function Dashboard() {
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Control Bar */}
         <header
           data-tauri-drag-region
           className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-base-200/80 bg-base-50/90 px-6 backdrop-blur-md"
         >
-          {/* Breadcrumb & Filter Indicators */}
           <div data-tauri-drag-region className="flex items-center gap-3">
             <div className="flex items-center gap-2">
               <h1 className="text-[15px] font-semibold text-base-900 tracking-tight">
@@ -735,7 +715,6 @@ export function Dashboard() {
               </span>
             </div>
 
-            {/* Filter chip dismiss buttons */}
             {selectedCategory && (
               <span className="inline-flex items-center gap-1 rounded-full bg-accent-500/15 border border-accent-500/30 px-2.5 py-0.5 text-[11px] font-medium text-accent-500">
                 <span>{selectedCategory}</span>
@@ -764,9 +743,7 @@ export function Dashboard() {
             )}
           </div>
 
-          {/* Toolbar Controls */}
           <div className="flex items-center gap-2.5">
-            {/* Search Input */}
             <label className="relative flex h-8 w-60 items-center gap-2 rounded-xl border border-base-300/80 bg-base-100 px-2.5 transition-all focus-within:border-accent-500 focus-within:ring-2 focus-within:ring-accent-500/15">
               <Search size={13} className="shrink-0 text-base-400" />
               <input
@@ -786,7 +763,6 @@ export function Dashboard() {
               )}
             </label>
 
-            {/* Sort Dropdown & Direction */}
             <div className="flex items-center rounded-xl border border-base-300/80 bg-base-100 p-0.5">
               <select
                 value={sortField}
@@ -808,7 +784,6 @@ export function Dashboard() {
               </button>
             </div>
 
-            {/* View Mode Switch */}
             <div className="flex items-center rounded-xl border border-base-300/80 bg-base-100 p-0.5">
               <button
                 type="button"
@@ -840,7 +815,6 @@ export function Dashboard() {
           </div>
         </header>
 
-        {/* Content Explorer Area */}
         <main className="min-h-0 flex-1 overflow-y-auto p-6">
           {projects.length === 0 ? (
             <EmptyState
@@ -857,7 +831,6 @@ export function Dashboard() {
               })()}
             />
           ) : viewMode === "grid" ? (
-            /* Clean Compact Cards */
             <div className="grid grid-cols-[repeat(auto-fill,minmax(260px,1fr))] gap-3.5">
               {filteredAndSorted.map((project) => {
                 const catTheme = getCategoryTheme(project.category);
@@ -872,7 +845,6 @@ export function Dashboard() {
                     )}
                   >
                     <div>
-                      {/* Top Row: Category Pill, Mode Badge & Actions */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <button
@@ -930,7 +902,6 @@ export function Dashboard() {
                         </div>
                       </div>
 
-                      {/* Project Name & Icon */}
                       <div className="mt-3 flex items-center gap-2.5">
                         <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-base-200/90 bg-base-150/60 transition-colors group-hover:border-accent-500/30 group-hover:bg-accent-500/10">
                           {isArch ? (
@@ -944,7 +915,6 @@ export function Dashboard() {
                         </div>
                       </div>
 
-                      {/* Tags */}
                       <div className="mt-2.5 flex flex-wrap items-center gap-1 min-h-[20px]">
                         {project.tags.map((t) => (
                           <span
@@ -967,7 +937,6 @@ export function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Card Footer */}
                     <div className="mt-3.5 flex items-center justify-between border-t border-base-200/70 pt-2.5 text-[11px] text-base-500">
                       <span className="flex items-center gap-1.5 text-base-400">
                         <Clock size={11} />
@@ -987,7 +956,6 @@ export function Dashboard() {
               )}
             </div>
           ) : (
-            /* Sleek List View */
             <div className="flex flex-col overflow-hidden rounded-2xl border border-base-200/90 bg-base-100 shadow-xs">
               <div className="flex h-9 items-center border-b border-base-200/80 bg-base-150/40 px-4 text-[10.5px] font-semibold uppercase tracking-wider text-base-400">
                 <span className="flex-1">Name</span>
@@ -1108,7 +1076,6 @@ export function Dashboard() {
         </main>
       </div>
 
-      {/* New Project Modal */}
       <Modal
         open={naming !== null}
         onClose={() => !saving && setNaming(null)}
@@ -1184,7 +1151,6 @@ export function Dashboard() {
         </div>
       </Modal>
 
-      {/* Edit Category & Tags Modal */}
       <Modal
         open={editingMeta !== null}
         onClose={() => setEditingMeta(null)}
@@ -1198,7 +1164,6 @@ export function Dashboard() {
               <strong className="text-base-900 font-medium">{editingMeta.name}</strong>
             </div>
 
-            {/* Category selection */}
             <div className="flex flex-col gap-2">
               <label className="font-semibold text-base-700">Category</label>
               <div className="flex flex-wrap gap-1.5">
@@ -1245,7 +1210,6 @@ export function Dashboard() {
               />
             </div>
 
-            {/* Tags editing */}
             <div className="flex flex-col gap-2">
               <label className="font-semibold text-base-700">Tags</label>
               <div className="flex flex-wrap items-center gap-1.5 min-h-[38px] rounded-lg border border-base-300 bg-base-50 p-2">
@@ -1298,7 +1262,6 @@ export function Dashboard() {
               </span>
             </div>
 
-            {/* Modal actions */}
             <div className="mt-2 flex justify-end gap-2">
               <Button variant="ghost" onClick={() => setEditingMeta(null)}>
                 Cancel
@@ -1311,7 +1274,6 @@ export function Dashboard() {
         )}
       </Modal>
 
-      {/* Delete Project Confirmation Modal */}
       <Modal
         open={deletingProject !== null}
         onClose={() => !deleting && setDeletingProject(null)}

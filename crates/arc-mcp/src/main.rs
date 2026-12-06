@@ -12,10 +12,6 @@ const PROTOCOL_VERSION: &str = "2024-11-05";
 const SERVER_NAME: &str = "arc-mcp";
 const SERVER_VERSION: &str = "0.28.0";
 
-// ============================================================================
-// Bridge Connection & Auto-Discovery
-// ============================================================================
-
 struct Bridge {
     port: u16,
     token: String,
@@ -26,7 +22,6 @@ fn candidate_bridge_paths() -> Vec<PathBuf> {
     if let Ok(path) = env::var("ARC_BRIDGE_INFO") {
         paths.push(PathBuf::from(path));
     }
-    // XDG / standard user data dir
     #[cfg(target_os = "macos")]
     {
         if let Ok(home) = env::var("HOME") {
@@ -143,17 +138,14 @@ impl Bridge {
     }
 
     fn load() -> Result<Self, String> {
-        // 1. If an existing bridge is responding, use it immediately
         if let Ok(bridge) = Self::read_bridge_info() {
             if TcpStream::connect(("127.0.0.1", bridge.port)).is_ok() {
                 return Ok(bridge);
             }
         }
 
-        // 2. Otherwise auto-launch Arc in background
         let _ = Self::launch_arc();
 
-        // 3. Poll for up to 6 seconds for bridge to become ready
         let start = std::time::Instant::now();
         while start.elapsed() < Duration::from_secs(6) {
             std::thread::sleep(Duration::from_millis(150));
@@ -214,10 +206,6 @@ impl Bridge {
     }
 }
 
-// ============================================================================
-// Automatic Document Resolution
-// ============================================================================
-
 fn resolve_or_create_doc(bridge: &Bridge, args: &Value) -> Result<String, String> {
     if let Some(id) = args.get("document_id").and_then(|v| v.as_str()) {
         if !id.trim().is_empty() {
@@ -230,14 +218,12 @@ fn resolve_or_create_doc(bridge: &Bridge, args: &Value) -> Result<String, String
             return Ok(active.to_string());
         }
     }
-    // Check if there are any documents listed
     if let Some(docs) = overview.get("documents").and_then(|d| d.as_array()) {
         if let Some(first) = docs.first().and_then(|d| d.get("id")).and_then(|id| id.as_str()) {
             let _ = bridge.call("set_active_document", json!({ "id": first }));
             return Ok(first.to_string());
         }
     }
-    // No documents open: automatically create one!
     let new_doc = bridge.call("new_document", json!({ "name": "Agent Project" }))?;
     if let Some(id) = new_doc.get("id").and_then(|id| id.as_str()) {
         return Ok(id.to_string());
@@ -274,10 +260,6 @@ fn resolve_entity_id(bridge: &Bridge, doc_id: &str, id_or_name: &str) -> String 
     id_or_name.to_string()
 }
 
-// ============================================================================
-// Math & Transformation Helpers
-// ============================================================================
-
 fn parse_vec3(val: Option<&Value>, default: [f64; 3]) -> [f64; 3] {
     let Some(arr) = val.and_then(|v| v.as_array()) else {
         return default;
@@ -292,7 +274,6 @@ fn parse_vec3(val: Option<&Value>, default: [f64; 3]) -> [f64; 3] {
     ]
 }
 
-/// Parses rotation given either as [pitch, yaw, roll] degrees or [x, y, z, w] quaternion.
 fn parse_rotation_degrees_to_quat(val: Option<&Value>) -> [f64; 4] {
     let identity = [0.0, 0.0, 0.0, 1.0];
     let Some(arr) = val.and_then(|v| v.as_array()) else {
@@ -328,7 +309,6 @@ fn parse_rotation_degrees_to_quat(val: Option<&Value>) -> [f64; 4] {
     identity
 }
 
-/// Parses color from "#hex", [r,g,b], or [r,g,b,a] into normalized [f64; 4] (0.0 to 1.0).
 fn parse_color(val: Option<&Value>) -> Option<[f64; 4]> {
     let val = val?;
     if let Some(s) = val.as_str() {
@@ -380,10 +360,6 @@ fn parse_color(val: Option<&Value>) -> Option<[f64; 4]> {
     }
     None
 }
-
-// ============================================================================
-// Entity Creation & Setup Helper
-// ============================================================================
 
 fn apply_entity_styling(
     bridge: &Bridge,
@@ -468,17 +444,12 @@ fn create_solid(
     }))
 }
 
-// ============================================================================
-// Tool Execution Dispatch
-// ============================================================================
-
 fn execute_tool(
     bridge: &Bridge,
     name: &str,
     args: &Value,
     aliases: &mut HashMap<String, String>,
 ) -> Result<Value, String> {
-    // Resolve alias references in string arguments (e.g., "$box" -> entity_id)
     let mut resolved_args = args.clone();
     if let Some(obj) = resolved_args.as_object_mut() {
         for (_, val) in obj.iter_mut() {
@@ -505,7 +476,6 @@ fn execute_tool(
     let tool_name = name.strip_prefix("arc_").unwrap_or(name);
 
     match tool_name {
-        // --- 3D Primitives ---
         "box" | "create_box" => {
             let width = args.get("width").and_then(|v| v.as_f64()).ok_or("missing 'width'")?;
             let height = args.get("height").and_then(|v| v.as_f64()).ok_or("missing 'height'")?;
@@ -579,7 +549,6 @@ fn execute_tool(
             create_solid(bridge, args, geom, "Plane")
         }
 
-        // --- Custom Profiles, Sweeps & Extrusions ---
         "extrude" | "create_extrude" => {
             let polygon = args.get("polygon").cloned().ok_or("missing 'polygon' [[x, y], ...]")?;
             let height = args.get("height").and_then(|v| v.as_f64()).ok_or("missing 'height'")?;
@@ -623,7 +592,6 @@ fn execute_tool(
             create_solid(bridge, args, geom, "Loft")
         }
 
-        // --- Architectural Solids ---
         "wall" | "create_wall" => {
             let path = args.get("path").cloned().ok_or("missing 'path' [[x, y], ...]")?;
             let width = args.get("width").and_then(|v| v.as_f64()).ok_or("missing 'width'")?;
@@ -764,7 +732,6 @@ fn execute_tool(
             bridge.call("get_building_schedule", json!({ "document_id": doc_id }))
         }
 
-        // --- Wireframe Curves & Sketches ---
         "sketch" | "create_sketch" => {
             let geom = if let Some(lines) = args.get("polyline") {
                 json!({ "type": "polyline_curve", "points": lines })
@@ -784,7 +751,6 @@ fn execute_tool(
             create_solid(bridge, args, geom, "Sketch")
         }
 
-        // --- CSG Booleans ---
         "boolean" | "csg" => {
             let doc_id = resolve_or_create_doc(bridge, args)?;
             let op = args.get("operation").and_then(|v| v.as_str()).ok_or("missing 'operation' (union, difference, intersection)")?;
@@ -811,7 +777,6 @@ fn execute_tool(
             }))
         }
 
-        // --- Entity Transforms & Modifications ---
         "transform" | "set_transform" => {
             let doc_id = resolve_or_create_doc(bridge, args)?;
             let raw_id = args.get("entity_id").and_then(|v| v.as_str()).ok_or("missing 'entity_id'")?;
@@ -889,7 +854,6 @@ fn execute_tool(
             Ok(json!({ "status": "success", "duplicated": res }))
         }
 
-        // --- Scene Inspection & Cleanup ---
         "inspect_scene" => {
             let doc_id = resolve_or_create_doc(bridge, args)?;
             let envelope = bridge.call("get_scene", json!({ "document_id": doc_id }))?;
@@ -976,7 +940,6 @@ fn execute_tool(
             bridge.call("redo", json!({ "document_id": doc_id }))
         }
 
-        // --- Batch Execution ---
         "batch" => {
             let ops = args
                 .get("operations")
@@ -1005,10 +968,6 @@ fn execute_tool(
         other => Err(format!("Unknown tool '{other}'. Check tools/list for available CAD operations.")),
     }
 }
-
-// ============================================================================
-// Tool Catalog Schema Definition
-// ============================================================================
 
 fn make_tool_def(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     let req: Vec<Value> = required.iter().map(|s| json!(s)).collect();
@@ -1359,10 +1318,6 @@ fn tool_catalog() -> Vec<Value> {
     ]
 }
 
-// ============================================================================
-// MCP JSON-RPC 2.0 Stdio Loop
-// ============================================================================
-
 fn respond(stdout: &mut io::Stdout, id: Value, result: Value) {
     let resp = json!({
         "jsonrpc": "2.0",
@@ -1436,7 +1391,6 @@ fn main() {
                 );
             }
             "notifications/initialized" => {
-                // Notification, no reply expected
             }
             "ping" => {
                 respond(&mut stdout, id, json!({}));
